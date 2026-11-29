@@ -81,8 +81,9 @@ export const App = () => (
 - [Go](Error-Contract-in-Go): `gen errors --lang go`, typed constructors and `WriteProblem` for `net/http`, Gin and Echo
 - [Python](Error-Contract-in-Python): `gen errors --lang py`, stdlib-only constructors and `problem_response` for FastAPI
 
-### Benchmarks
+### Comparisons
 
+- [How typedintl compares](How-typedintl-Compares): what typedintl does better than i18next, react-intl, next-intl, Lingui, Paraglide JS and typesafe-i18n, and where they win
 - [Benchmarks](https://github.com/Kentakoong/typedintl/blob/main/benchmarks/README.md): methodology and results (lives in the repository)
 
 ## Reference entry points

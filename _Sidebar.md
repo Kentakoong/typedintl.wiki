@@ -46,6 +46,7 @@
 - [Go](Error-Contract-in-Go)
 - [Python](Error-Contract-in-Python)
 
-**Benchmarks**
+**Comparisons**
 
+- [How typedintl compares](How-typedintl-Compares)
 - [Benchmarks](https://github.com/Kentakoong/typedintl/blob/main/benchmarks/README.md)

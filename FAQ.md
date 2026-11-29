@@ -90,7 +90,7 @@ Use `createTestIntl` and wrap the component in an `IntlProvider`; assert on `int
 
 ## Comparisons
 
-These are summaries of design differences, not feature checklists: each library evolves, so check its own docs for the current state.
+These are summaries of design differences. For a side-by-side table of features, speed, size and type-checking cost, measured by the benchmark harness, see [How typedintl compares](How-typedintl-Compares). Each library evolves, so check its own docs for the current state.
 
 ### How is it different from i18next and react-i18next?
 
