@@ -79,7 +79,11 @@ messages.map((message) => formatError(message, intl.t)); // ["Adresse e-mail inv
 ```tsx
 import { useForm } from "react-hook-form";
 import { createIntl } from "typedintl";
-import { applyApiErrorsRHF, formatFieldError, typedResolver } from "typedintl/forms";
+import {
+  applyApiErrorsRHF,
+  formatFieldError,
+  typedResolver,
+} from "typedintl/forms";
 import * as z from "zod";
 
 const en = {
@@ -95,15 +99,22 @@ const schema = z.object({ email: z.email(), password: z.string().min(8) });
 type Values = z.infer<typeof schema>;
 
 export function SignUp() {
-  const form = useForm<Values>({ resolver: typedResolver(schema) }); // store encoded messages
+  // store encoded messages
+  const form = useForm<Values>({ resolver: typedResolver(schema) });
   const { errors } = form.formState;
 
   const onSubmit = form.handleSubmit(async (values) => {
-    const response = await fetch("/api/signup", { method: "POST", body: JSON.stringify(values) });
+    const response = await fetch("/api/signup", {
+      method: "POST",
+      body: JSON.stringify(values),
+    });
     if (!response.ok) {
       // Field errors land on their fields; a form-level error lands on `root.serverError`.
       // `{ code: "auth.taken" }` resolves to errors.auth.taken, like createErrorResolver.
-      applyApiErrorsRHF(form.setError, await response.json(), { t: intl.t, has: intl.has });
+      applyApiErrorsRHF(form.setError, await response.json(), {
+        t: intl.t,
+        has: intl.has,
+      });
     }
   });
 
@@ -142,10 +153,15 @@ export function SignUp() {
   const form = useForm({
     defaultValues: { email: "", items: [{ name: "" }] },
     onSubmit: async ({ value, formApi }) => {
-      const response = await fetch("/api/signup", { method: "POST", body: JSON.stringify(value) });
+      const response = await fetch("/api/signup", {
+        method: "POST",
+        body: JSON.stringify(value),
+      });
       if (!response.ok) {
         // API names the field "user_email"; the form calls it "email". Items keep bracket paths: "items[0].name".
-        applyApiErrors(formApi, await response.json(), { fieldMap: { user_email: "email" } });
+        applyApiErrors(formApi, await response.json(), {
+          fieldMap: { user_email: "email" },
+        });
       }
     },
   });
@@ -179,7 +195,10 @@ import { formatConformErrors } from "typedintl/forms";
 const en = { validation: { invalid_email: "Enter a valid email." } } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
 
-const submissionError = { email: ['\u001Eti:"validation.invalid_email"'], name: null };
+const submissionError = {
+  email: ['\u001Eti:"validation.invalid_email"'],
+  name: null,
+};
 
 formatConformErrors(submissionError.email, intl.t); // ["Enter a valid email."]
 formatConformErrors(submissionError, intl.t); // { email: ["Enter a valid email."], name: [] }
@@ -205,7 +224,9 @@ An error with `translated: true` and a `message` is final and is never run throu
 ```ts
 import { tiError, encodeError, decodeError } from "typedintl/forms";
 
-const en = { validation: { too_small: "Must be at least {minimum} characters." } } as const;
+const en = {
+  validation: { too_small: "Must be at least {minimum} characters." },
+} as const;
 
 const error = tiError<typeof en>("validation.too_small", { minimum: 3 });
 const encoded = encodeError(error); // "\u001Eti:[\"validation.too_small\",{\"minimum\":3}]"
@@ -220,7 +241,12 @@ The prefix is the control character U+001E, which never appears in text a user s
 `parseFieldPath`, `formatPath`, `toDotPath` and `toBracketPath` are exported from both `typedintl/forms` and `typedintl/errors`:
 
 ```ts
-import { formatPath, parseFieldPath, toBracketPath, toDotPath } from "typedintl/forms";
+import {
+  formatPath,
+  parseFieldPath,
+  toBracketPath,
+  toDotPath,
+} from "typedintl/forms";
 
 parseFieldPath("items[0].email"); // ["items", 0, "email"]
 parseFieldPath(["items", 0, "email"]); // ["items", 0, "email"]

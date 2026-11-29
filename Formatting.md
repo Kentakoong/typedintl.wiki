@@ -71,7 +71,11 @@ const pl = {
   cart: "{count, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}}",
 };
 
-const intl = createIntl({ defaultLocale: "en", locales: { en, pl }, syntax: icuSyntax });
+const intl = createIntl({
+  defaultLocale: "en",
+  locales: { en, pl },
+  syntax: icuSyntax,
+});
 
 await intl.setLocale("pl");
 intl.t("cart", { count: 1 }); // "1 produkt"
@@ -137,7 +141,11 @@ fmt.plainDate("2026-01-31", { month: "long", day: "numeric" }); // "January 31"
 const instant = new Date("2026-06-01T15:30:00Z");
 fmt.datetime(instant); // "Jun 1, 2026, 3:30 PM"
 // A per-call time zone overrides the configured one.
-fmt.datetime(instant, { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Bangkok" }); // "6/1/26, 10:30 PM"
+fmt.datetime(instant, {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "Asia/Bangkok",
+}); // "6/1/26, 10:30 PM"
 
 fmt.plainDate("2026-02-31"); // throws RangeError: not a real calendar date
 ```
@@ -193,7 +201,9 @@ Tags in a message become typed renderers, so a link or a bold run stays inside t
 ```ts
 import { createIntl } from "typedintl";
 
-const en = { terms: "I accept the <link>terms</link> and <b>privacy policy</b>." } as const;
+const en = {
+  terms: "I accept the <link>terms</link> and <b>privacy policy</b>.",
+} as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
 
 intl.t("terms", {
@@ -216,7 +226,10 @@ import { createIntlFormatters } from "typedintl/intl";
 const en = { updated: "Updated {when}" } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
 
-const fmt = createIntlFormatters({ locale: intl.getLocale(), timeZone: "Asia/Bangkok" });
+const fmt = createIntlFormatters({
+  locale: intl.getLocale(),
+  timeZone: "Asia/Bangkok",
+});
 intl.t("updated", {
   when: fmt.datetime(new Date("2026-06-01T15:30:00Z")),
 }); // "Updated Jun 1, 2026, 10:30 PM"
@@ -232,7 +245,10 @@ import { useLocale, useNow } from "typedintl/providers/react";
 export function RelativeTime({ date }: { date: Date }) {
   const [locale] = useLocale();
   const now = useNow({ updateInterval: 60_000 });
-  const fmt = useMemo(() => createIntlFormatters({ locale, now }), [locale, now]);
+  const fmt = useMemo(
+    () => createIntlFormatters({ locale, now }),
+    [locale, now],
+  );
   return <time dateTime={date.toISOString()}>{fmt.relativeTime(date)}</time>;
 }
 ```

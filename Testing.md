@@ -9,7 +9,9 @@ import { createTestIntl } from "typedintl";
 import { expect, it } from "vitest";
 
 it("greets by name", () => {
-  const intl = createTestIntl({ locales: { en: { hi: "Hi {name}" } as const } });
+  const intl = createTestIntl({
+    locales: { en: { hi: "Hi {name}" } as const },
+  });
 
   expect(intl.t("hi", { name: "Ada" })).toBe("Hi Ada");
   expect(intl.missing).toEqual([]);
@@ -28,7 +30,9 @@ import { createTestIntl } from "typedintl";
 import { icuSyntax } from "typedintl/syntax/icu";
 import { expect, it } from "vitest";
 
-const en = { cart: { items: "{count, plural, =0 {Empty} one {# item} other {# items}}" } } as const;
+const en = {
+  cart: { items: "{count, plural, =0 {Empty} one {# item} other {# items}}" },
+} as const;
 const pl = {
   cart: {
     items:
@@ -82,9 +86,9 @@ Events carry `locale`, `key`, and, when relevant, `fallbackLocale` (served from 
 ```ts
 import { createIntl, type CreateIntlOptions } from "typedintl";
 
-export function createStrictIntl<TLocales extends Record<string, object | undefined>>(
-  options: CreateIntlOptions<TLocales>,
-) {
+export function createStrictIntl<
+  TLocales extends Record<string, object | undefined>,
+>(options: CreateIntlOptions<TLocales>) {
   return createIntl({
     ...options,
     onMissing: (event) => {
@@ -109,7 +113,10 @@ import { expect, it } from "vitest";
 
 const locales = {
   en: { inbox: "{count, plural, one {# message} other {# messages}}" },
-  fr: { inbox: "{count, plural, one {# message} many {# messages} other {# messages}}" },
+  fr: {
+    inbox:
+      "{count, plural, one {# message} many {# messages} other {# messages}}",
+  },
 } as const;
 
 it.each(Object.keys(locales) as (keyof typeof locales)[])(
@@ -140,7 +147,9 @@ const en = { cart: { title: "Your cart", count: "{n} items" } } as const;
 
 // In your app these come from one shared module (or from `Register`); here the bound hooks
 // only supply the types. At runtime they read whichever instance the provider holds.
-const { useTranslations } = createReactIntl(createIntl({ defaultLocale: "en", locales: { en } }));
+const { useTranslations } = createReactIntl(
+  createIntl({ defaultLocale: "en", locales: { en } }),
+);
 
 function Cart({ count }: { count: number }) {
   const t = useTranslations("cart");
@@ -195,7 +204,11 @@ import { expect, it } from "vitest";
 
 function Age({ since }: { since: Date }) {
   const now = useNow();
-  return <span>{createIntlFormatters({ locale: "en-US", now }).relativeTime(since)}</span>;
+  return (
+    <span>
+      {createIntlFormatters({ locale: "en-US", now }).relativeTime(since)}
+    </span>
+  );
 }
 
 it("is deterministic", () => {
@@ -223,12 +236,20 @@ it("prefers the cookie over Accept-Language", () => {
   const request = new Request("https://example.com/", {
     headers: { cookie: "locale=fr", "accept-language": "en" },
   });
-  expect(detectLocaleDetails(request, config)).toEqual({ locale: "fr", source: "cookie" });
+  expect(detectLocaleDetails(request, config)).toEqual({
+    locale: "fr",
+    source: "cookie",
+  });
 });
 
 it("falls back to the default", () => {
-  const request = new Request("https://example.com/", { headers: { "accept-language": "de" } });
-  expect(detectLocaleDetails(request, config)).toEqual({ locale: "en", source: "default" });
+  const request = new Request("https://example.com/", {
+    headers: { "accept-language": "de" },
+  });
+  expect(detectLocaleDetails(request, config)).toEqual({
+    locale: "en",
+    source: "default",
+  });
 });
 ```
 

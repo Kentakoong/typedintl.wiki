@@ -22,7 +22,9 @@ import {
 ## `createErrorResolver(options)`
 
 ```typescript
-function createErrorResolver(options: CreateErrorResolverOptions): ErrorResolver;
+function createErrorResolver(
+  options: CreateErrorResolverOptions,
+): ErrorResolver;
 ```
 
 Adapters are tried in order and the first non-empty normalized error wins. Unknown shapes resolve to `{ code: "unknown", message: "" }`, or to `<namespace>.unknown` when that key is translated.
@@ -112,17 +114,25 @@ A custom adapter is an object `{ name?, parse(rawError: unknown): NormalizedErro
 
 ```ts
 import { createIntl } from "typedintl";
-import { bytes, createErrorResolver, structuredCodeAdapter } from "typedintl/errors";
+import {
+  bytes,
+  createErrorResolver,
+  structuredCodeAdapter,
+} from "typedintl/errors";
 
 const en = {
-  errors: { unknown: "?", upload: { too_large: "Files over {limit} are not allowed." } },
+  errors: {
+    unknown: "?",
+    upload: { too_large: "Files over {limit} are not allowed." },
+  },
 } as const;
 const resolver = createErrorResolver({
   intl: createIntl({ defaultLocale: "en", locales: { en } }),
   adapters: [structuredCodeAdapter],
   paramFormatters: { limit: bytes },
 });
-resolver.resolve({ code: "upload.too_large", params: { limit: 1_572_864 } }).message; // "Files over 1.5 MB are not allowed."
+resolver.resolve({ code: "upload.too_large", params: { limit: 1_572_864 } })
+  .message; // "Files over 1.5 MB are not allowed."
 ```
 
 ## `VerifyErrorMessages<TCatalog, TMessages, TNamespace?, TSyntaxId?>`
@@ -133,10 +143,16 @@ A compile-time check that the catalog translates every error code in `TMessages`
 import type { VerifyErrorMessages } from "typedintl/errors";
 
 const en = {
-  errors: { auth: { expired: "Your session expired {minutes} minutes ago." }, unknown: "Oops." },
+  errors: {
+    auth: { expired: "Your session expired {minutes} minutes ago." },
+    unknown: "Oops.",
+  },
 } as const;
 
-const covered: VerifyErrorMessages<typeof en, { "auth.expired": { minutes: number } }> = true;
+const covered: VerifyErrorMessages<
+  typeof en,
+  { "auth.expired": { minutes: number } }
+> = true;
 ```
 
 Placeholders are read with the registered syntax (or the fourth type argument, e.g. `"icu"`). To run the same check in CI against plain JSON catalogs, see [API errors](Integrating-with-API-Errors#check-that-the-catalog-covers-every-code).
@@ -285,10 +301,15 @@ Returns an `ErrorBinding` for [`defineI18n({ errors })`](Core-Reference#definei1
 ### `errorMessages(registry, syntax?)`
 
 ```typescript
-function errorMessages<R extends ErrorRegistry, S extends string = RegisteredSyntax>(
+function errorMessages<
+  R extends ErrorRegistry,
+  S extends string = RegisteredSyntax,
+>(
   registry: R,
   syntax?: S | { readonly id: S },
-): <const T extends ErrorCatalogBase>(messages: T & CheckErrorMessages<R, T, S>) => T;
+): <const T extends ErrorCatalogBase>(
+  messages: T & CheckErrorMessages<R, T, S>,
+) => T;
 ```
 
 A curried identity function that checks one locale's `errors` catalog section against the registry. Use it for every locale. It checks that:

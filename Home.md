@@ -10,7 +10,6 @@ pnpm add typedintl
 pnpm add -D @typedintl/cli
 ```
 
-<!-- prettier-ignore -->
 ```tsx
 // i18n.ts
 import { defineI18n } from "typedintl/providers/react";
@@ -18,10 +17,18 @@ export const { IntlProvider, useTranslations, useLocale } = defineI18n({
   messages: { hello: "Hello, {name}!" }, // default locale "en", built-in simple syntax
   load: { de: { hello: "Hallo, {name}!" } },
 });
+
 // App.tsx
 import { IntlProvider, useTranslations } from "./i18n";
-function Hello() { const t = useTranslations(); return <p>{t("hello", { name: "Ada" })}</p>; }
-export const App = () => <IntlProvider><Hello /></IntlProvider>;
+function Hello() {
+  const t = useTranslations();
+  return <p>{t("hello", { name: "Ada" })}</p>;
+}
+export const App = () => (
+  <IntlProvider>
+    <Hello />
+  </IntlProvider>
+);
 ```
 
 `t("hello")` without `name` is a compile error, and so is a misspelled key. Continue with [Getting started](Getting-Started).

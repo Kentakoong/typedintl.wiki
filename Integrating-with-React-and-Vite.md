@@ -29,7 +29,8 @@ The error contract (`apiErrors`) lives in a package shared with the backend, [`e
 
 ## 1. Config and instance
 
-```ts title="typedintl.config.ts"
+```ts
+// typedintl.config.ts
 import { defineConfig } from "typedintl/config";
 
 // Read by the app (`defineI18n({ config })`), the CLI (`typedintl check`) and the Vite plugin.
@@ -45,7 +46,8 @@ export default defineConfig({
 });
 ```
 
-```ts title="vite.config.ts"
+```ts
+// vite.config.ts
 import { typedintl } from "@typedintl/cli/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
@@ -54,7 +56,8 @@ import { defineConfig } from "vite";
 export default defineConfig({ plugins: [typedintl(), react()] });
 ```
 
-```ts title="src/i18n/index.ts"
+```ts
+// src/i18n/index.ts
 import { apiErrors } from "@typedintl-examples/api-contract";
 import { bindErrors } from "typedintl/errors";
 import { defineI18n, glob, type LocaleOf } from "typedintl/providers/react";
@@ -65,15 +68,20 @@ import * as en from "./locales/en";
 export const i18n = defineI18n({
   config,
   messages: en, // the default locale types every t() and the error codes
-  load: glob(import.meta.glob(["./locales/*/*.ts", "!./locales/en/**"])), // the other locales: one chunk per namespace
-  syntax: icuSyntax, // the Vite plugin swaps in the parser-free build and precompiles each catalog
-  errors: bindErrors(apiErrors), // a missing or wrong error message is a compile error here
+  // the other locales: one chunk per namespace
+  load: glob(import.meta.glob(["./locales/*/*.ts", "!./locales/en/**"])),
+  // the Vite plugin swaps in the parser-free build and precompiles each catalog
+  syntax: icuSyntax,
+  // a missing or wrong error message is a compile error here
+  errors: bindErrors(apiErrors),
 });
-export const { IntlProvider, useTranslations, useLocale, useErrorClient, T } = i18n;
+export const { IntlProvider, useTranslations, useLocale, useErrorClient, T } =
+  i18n;
 export type Locale = LocaleOf<typeof i18n>;
 ```
 
-```ts title="src/i18n/locales/en/index.ts"
+```ts
+// src/i18n/locales/en/index.ts
 export { checkout } from "./checkout";
 export { common } from "./common";
 export { errors } from "./errors";
@@ -86,7 +94,9 @@ export { signup } from "./signup";
 - `syntax: icuSyntax` is the plain ICU adapter. `typedintl()` from `@typedintl/cli/vite` resolves `typedintl/syntax/icu` to its parser-free build and appends each catalog's precompiled messages to that catalog module, so the German chunks carry their own IR and the parser is not in the bundle (`pnpm build` runs `scripts/assert-no-icu-parser.mjs` to prove it). Nothing is generated or committed; remove the plugin and the app still works, with the parser bundled. See [Precompiling ICU](Message-Syntax#precompiling-icu-messages).
 - `errors: bindErrors(apiErrors)` checks the `errors` section of the default catalog against the contract and adds `useErrorClient()`.
 
-```json title="package.json (scripts)"
+**`package.json`** (scripts)
+
+```json
 {
   "build": "tsc --noEmit && vite build && node scripts/assert-no-icu-parser.mjs",
   "i18n:check": "typedintl check --render-errors",
@@ -98,7 +108,8 @@ An invalid ICU message fails `vite build` at its `file:line:column`, and in `vit
 
 ## 2. Boot with the stored locale
 
-```tsx title="src/main.tsx"
+```tsx
+// src/main.tsx
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -122,7 +133,8 @@ void i18n.ready().then(() => {
 
 `ready()` picks the stored locale, else the best match for `navigator.languages`, loads it, and from then on stores every change and keeps `<html lang>` in sync. There is no storage module and no `useOnLocaleChange` call:
 
-```tsx title="src/components/locale-switcher.tsx"
+```tsx
+// src/components/locale-switcher.tsx
 import { i18n, useLocale, useTranslations } from "../i18n";
 
 export function LocaleSwitcher() {
@@ -134,7 +146,9 @@ export function LocaleSwitcher() {
       <select
         value={locale}
         onChange={(event) => {
-          const next = i18n.locales.find((candidate) => candidate === event.target.value);
+          const next = i18n.locales.find(
+            (candidate) => candidate === event.target.value,
+          );
           if (next !== undefined) void setLocale(next);
         }}
       >
@@ -151,7 +165,8 @@ export function LocaleSwitcher() {
 
 ## 3. Lazy namespaces with Suspense
 
-```tsx title="src/components/checkout.tsx"
+```tsx
+// src/components/checkout.tsx
 import { useState } from "react";
 import { i18n, useTranslations } from "../i18n";
 
@@ -184,7 +199,8 @@ export default function Checkout() {
 }
 ```
 
-```tsx title="src/App.tsx"
+```tsx
+// src/App.tsx
 import { lazy, Suspense, useState } from "react";
 import { Home } from "./components/home";
 import { LocaleSwitcher } from "./components/locale-switcher";
@@ -235,7 +251,8 @@ export function App() {
 
 ## 4. Errors: one contract for the form and the backend
 
-```ts title="src/api.ts"
+```ts
+// src/api.ts
 import { apiErrors } from "@typedintl-examples/api-contract";
 import { createProblems } from "typedintl/errors";
 import type { SignUpValues } from "./components/signup-form";
@@ -249,7 +266,8 @@ const problems = createProblems(apiErrors);
  */
 export function signUp(values: SignUpValues): Promise<Response> {
   try {
-    if (values.password === "server-error") throw new Error("the database is down");
+    if (values.password === "server-error")
+      throw new Error("the database is down");
     if (values.email === "taken@example.com") {
       throw problems.validation([
         problems.field("email", "auth.email_taken", { email: values.email }),
@@ -262,7 +280,8 @@ export function signUp(values: SignUpValues): Promise<Response> {
 }
 ```
 
-```tsx title="src/components/signup-form.tsx"
+```tsx
+// src/components/signup-form.tsx
 import { apiErrors } from "@typedintl-examples/api-contract";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -318,7 +337,9 @@ export function SignUpForm() {
         <input type="password" {...form.register("password")} />
       </label>
       <p role="alert">{formatFieldError(formErrors.password, errors.t)}</p>
-      <p role="alert">{formatFieldError(formErrors.root?.["serverError"], errors.t)}</p>
+      <p role="alert">
+        {formatFieldError(formErrors.root?.["serverError"], errors.t)}
+      </p>
       <button type="submit">{t("submit")}</button>
       {done === null ? null : <p>{t("success", { email: done })}</p>}
     </form>
@@ -331,7 +352,8 @@ export function SignUpForm() {
 - `errors.parse(response)` decodes any failure (a problem body, a network error, an unknown code) into one `Problem`, and `toFormErrors` hands codes and params to `applyApiErrorsRHF`: field errors land on their fields, the rest on `root.serverError`.
 - Everything stays untranslated in form state. `formatFieldError(error, errors.t)` translates at render time and `useErrorClient()` re-renders on a locale change, so errors already on screen switch language without a new request.
 
-```ts title="src/i18n/locales/en/errors.ts"
+```ts
+// src/i18n/locales/en/errors.ts
 import { apiErrors } from "@typedintl-examples/api-contract";
 import { errorMessages } from "typedintl/errors";
 
@@ -343,12 +365,16 @@ export const errors = errorMessages(
   "icu",
 )({
   auth: {
-    email_taken: { message: "{email} is already registered.", title: "Email already registered" },
+    email_taken: {
+      message: "{email} is already registered.",
+      title: "Email already registered",
+    },
   },
   credits: {
     not_found: { message: "We could not find credit account {id}." },
     insufficient: {
-      message: "You need {required, plural, one {# credit} other {# credits}}; you have {balance}.",
+      message:
+        "You need {required, plural, one {# credit} other {# credits}}; you have {balance}.",
     },
   },
   validation: {
@@ -357,10 +383,12 @@ export const errors = errorMessages(
     min: { message: "Must be at least {min, number}." },
     max: { message: "Must be at most {max, number}." },
     min_length: {
-      message: "Must be at least {min, plural, one {# character} other {# characters}}.",
+      message:
+        "Must be at least {min, plural, one {# character} other {# characters}}.",
     },
     max_length: {
-      message: "Must be at most {max, plural, one {# character} other {# characters}}.",
+      message:
+        "Must be at most {max, plural, one {# character} other {# characters}}.",
     },
     length: { message: "Must be exactly {length} long." },
     one_of: { message: "Choose one of {values}." },

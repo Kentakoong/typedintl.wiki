@@ -74,7 +74,9 @@ src/features/
 
 Here the file wraps its own `cart` key, because nothing in the path supplies a namespace. Tell the CLI which files belong to which locale with the map form of `catalogs`:
 
-```json title="typedintl.config.json"
+**`typedintl.config.json`**
+
+```json
 {
   "defaultLocale": "en",
   "locales": ["en", "fr"],
@@ -121,7 +123,8 @@ A pattern that works well for most teams:
 
 If you start from JSON and want exact parameter types, `typedintl migrate --from json --to ts` writes `as const` modules. See [Migrating](Migrating-to-typedintl).
 
-```ts title="locales/en.ts"
+```ts
+// locales/en.ts
 // The default locale is the type source. `export default` makes the module usable with `load`.
 const en = {
   common: { save: "Save", cancel: "Cancel" },
@@ -131,7 +134,8 @@ const en = {
 export default en;
 ```
 
-```ts title="locales/fr.ts"
+```ts
+// locales/fr.ts
 import type { LocaleShape } from "typedintl";
 import type en from "./en";
 
@@ -157,7 +161,11 @@ import { createIntl } from "typedintl";
 
 const en = {
   ok: { a: { b: { c: { d: { e: { f: { g: "eight segments: typed" } } } } } } },
-  tooDeep: { a: { b: { c: { d: { e: { f: { g: { h: "nine segments: not typed" } } } } } } } },
+  tooDeep: {
+    a: {
+      b: { c: { d: { e: { f: { g: { h: "nine segments: not typed" } } } } } },
+    },
+  },
 } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
 
@@ -176,7 +184,8 @@ import { createIntl } from "typedintl";
 const en = { checkout: { cart: { item: { title: "Item" } } } } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
 
-const tCart = intl.t.scope("checkout.cart"); // keys are relative, and only these keys type-check
+// keys are relative, and only these keys type-check
+const tCart = intl.t.scope("checkout.cart");
 tCart("item.title");
 ```
 
@@ -200,8 +209,13 @@ import { createIntl, type LocaleShape } from "typedintl";
 import { icuSyntax } from "typedintl/syntax/icu";
 
 const en = {
-  cart: { items: "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}" },
-  profile: { greeting: "{gender, select, female {She} male {He} other {They}} joined" },
+  cart: {
+    items:
+      "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}",
+  },
+  profile: {
+    greeting: "{gender, select, female {She} male {He} other {They}} joined",
+  },
 } as const;
 
 const pl: LocaleShape<typeof en> = {
@@ -209,10 +223,17 @@ const pl: LocaleShape<typeof en> = {
     items:
       "{count, plural, =0 {Twój koszyk jest pusty} one {# przedmiot} few {# przedmioty} many {# przedmiotów} other {# przedmiotu}}",
   },
-  profile: { greeting: "{gender, select, female {Dołączyła} male {Dołączył} other {Dołączyło}}" },
+  profile: {
+    greeting:
+      "{gender, select, female {Dołączyła} male {Dołączył} other {Dołączyło}}",
+  },
 };
 
-const intl = createIntl({ defaultLocale: "en", locales: { en, pl }, syntax: icuSyntax });
+const intl = createIntl({
+  defaultLocale: "en",
+  locales: { en, pl },
+  syntax: icuSyntax,
+});
 intl.t("cart.items", { count: 3 });
 ```
 
@@ -242,7 +263,8 @@ In components, scope with the namespace so keys stay short: `useTranslations("ch
 
 `composeCatalogs` deep-merges fragments left to right, replaces arrays rather than concatenating them, and keeps a precise merged type. Use it to assemble per-feature TypeScript fragments:
 
-```ts title="src/i18n/en.ts"
+```ts
+// src/i18n/en.ts
 import { composeCatalogs } from "typedintl";
 
 const common = { common: { save: "Save", cancel: "Cancel" } } as const;
@@ -252,7 +274,8 @@ const auth = { auth: { title: "Sign in" } } as const;
 export const en = composeCatalogs(common, cart, auth);
 ```
 
-```ts title="src/i18n/compose.ts"
+```ts
+// src/i18n/compose.ts
 import { createIntl } from "typedintl";
 import { en } from "./en";
 
@@ -289,7 +312,8 @@ Partial translations are normal while a locale is being translated. The runtime 
 
 The default locale must be inline. It types `t()` and ends every fallback chain, so it is always in your bundle. Every other locale can be `undefined` in `locales` and fetched on demand with `load`, which keeps other languages out of the initial JavaScript.
 
-```ts title="src/i18n/intl.ts"
+```ts
+// src/i18n/intl.ts
 import { createIntl } from "typedintl";
 import en from "../../locales/en";
 
@@ -299,19 +323,24 @@ export const intl = createIntl({
   // Called as load("fr") for the whole locale, or load("fr", "checkout") for one namespace.
   // The import attribute is required for JSON in Node ESM; Vite, webpack and Rollup accept it too.
   load: (locale, namespace) =>
-    import(`../../locales/${locale}/${namespace ? namespace.replaceAll(".", "/") : "index"}.json`, {
-      with: { type: "json" },
-    }),
+    import(
+      `../../locales/${locale}/${namespace ? namespace.replaceAll(".", "/") : "index"}.json`,
+      {
+        with: { type: "json" },
+      }
+    ),
 });
 ```
 
 How the two shapes are used:
 
-```ts title="src/i18n/usage.ts"
+```ts
+// src/i18n/usage.ts
 import { intl } from "./intl";
 
 // Code splitting by locale: fetch `locales/fr/index.json`, then switch.
-await intl.preloadLocale("fr"); // fetch without activating (for example on hover of a language menu)
+// fetch without activating (for example on hover of a language menu)
+await intl.preloadLocale("fr");
 await intl.setLocale("fr"); // fetch if needed, then activate
 
 // Code splitting by namespace: fetch `locales/fr/checkout.json` when the checkout route opens
@@ -337,7 +366,8 @@ A `load` function in its own module often wants a `Locale` type. Do not derive i
 
 Declare the locale list and the default catalog in a standalone module that imports nothing from the instance, and derive every type from it:
 
-```ts title="i18n/locales.ts"
+```ts
+// i18n/locales.ts
 import en from "../locales/en";
 
 export const locales = ["en", "fr", "th"] as const;
@@ -345,15 +375,19 @@ export type Locale = (typeof locales)[number];
 export { en };
 ```
 
-```ts title="i18n/load.ts"
+```ts
+// i18n/load.ts
 import type { Locale } from "./locales";
 
 // Types come from locales.ts, never from the instance, so there is no cycle.
 export const load = (locale: Locale, namespace?: string) =>
-  import(`../locales/${locale}/${namespace ?? "index"}.json`, { with: { type: "json" } });
+  import(`../locales/${locale}/${namespace ?? "index"}.json`, {
+    with: { type: "json" },
+  });
 ```
 
-```ts title="i18n/intl.ts"
+```ts
+// i18n/intl.ts
 import { createIntl } from "typedintl";
 import { load } from "./load";
 import { en } from "./locales";
@@ -376,7 +410,9 @@ Keys built at runtime (`t(`status.${code}`)`) defeat both the compiler and the u
 ```ts
 import { createIntl } from "typedintl";
 
-const en = { status: { pending: "Pending", shipped: "Shipped", 404: "Not found" } } as const;
+const en = {
+  status: { pending: "Pending", shipped: "Shipped", 404: "Not found" },
+} as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
 
 declare const orderStatus: "pending" | "shipped";
@@ -393,10 +429,10 @@ const en = { role: { admin: "Administrator", member: "Member" } } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
 
 type Role = "admin" | "member";
-const roleKeys = { admin: "role.admin", member: "role.member" } as const satisfies Record<
-  Role,
-  LeafPaths<typeof en>
->;
+const roleKeys = {
+  admin: "role.admin",
+  member: "role.member",
+} as const satisfies Record<Role, LeafPaths<typeof en>>;
 
 export const roleLabel = (role: Role) => intl.t(roleKeys[role]);
 ```
@@ -410,7 +446,9 @@ const en = { hello: "Hello" } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
 
 export function labelFor(untrustedKey: string): string {
-  return intl.has(untrustedKey as "hello") ? intl.t(untrustedKey as "hello") : "";
+  return intl.has(untrustedKey as "hello")
+    ? intl.t(untrustedKey as "hello")
+    : "";
 }
 ```
 

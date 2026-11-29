@@ -14,9 +14,15 @@ const en = {
 } as const;
 
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
-const resolver = createErrorResolver({ intl, adapters: [structuredCodeAdapter] });
+const resolver = createErrorResolver({
+  intl,
+  adapters: [structuredCodeAdapter],
+});
 
-const { message, code, key } = resolver.resolve({ code: "auth.expired", params: { minutes: 5 } });
+const { message, code, key } = resolver.resolve({
+  code: "auth.expired",
+  params: { minutes: 5 },
+});
 // message: "Your session expired 5 minutes ago.", code: "auth.expired", key: "errors.auth.expired"
 ```
 
@@ -73,17 +79,27 @@ const en = {
     QUOTA_EXCEEDED: "You hit your plan limit.",
     AUTH_EXPIRED: "Please sign in again.",
     http: { "404": "Not found." },
-    validation: { failed: "Please fix the highlighted fields.", too_small: "Too short." },
+    validation: {
+      failed: "Please fix the highlighted fields.",
+      too_small: "Too short.",
+    },
   },
 } as const;
 
 const resolver = createErrorResolver({
   intl: createIntl({ defaultLocale: "en", locales: { en } }),
-  adapters: [rfc9457Adapter, graphqlAdapter, grpcWebAdapter, trpcZodAdapter, structuredCodeAdapter],
+  adapters: [
+    rfc9457Adapter,
+    graphqlAdapter,
+    grpcWebAdapter,
+    trpcZodAdapter,
+    structuredCodeAdapter,
+  ],
 });
 
 // REST: await response.json() of an `application/problem+json` response.
-resolver.resolve({ type: "about:blank", status: 404, title: "Not Found" }).message; // "Not found."
+resolver.resolve({ type: "about:blank", status: 404, title: "Not Found" })
+  .message; // "Not found."
 
 // GraphQL: the parsed response body, or an Apollo/urql error carrying `graphQLErrors`.
 resolver.resolve({
@@ -91,19 +107,29 @@ resolver.resolve({
 }).message; // "Please sign in again."
 
 // tRPC: the `TRPCClientError` (its `data` is read), or `error.shape` on the server.
-resolver.resolve({ data: { appCode: "auth.expired", httpStatus: 401 }, message: "UNAUTHORIZED" })
-  .message; // "Your session expired."
+resolver.resolve({
+  data: { appCode: "auth.expired", httpStatus: 401 },
+  message: "UNAUTHORIZED",
+}).message; // "Your session expired."
 
 // tRPC input validation: Zod issues arrive under `data.zodError` or `data.issues`.
 resolver.resolve({
-  data: { code: "BAD_REQUEST", issues: [{ path: ["name"], code: "too_small", minimum: 3 }] },
+  data: {
+    code: "BAD_REQUEST",
+    issues: [{ path: ["name"], code: "too_small", minimum: 3 }],
+  },
 }).fields[0]?.message; // "Too short."
 
 // gRPC-Web / Connect: an error with a numeric `code` and `details`.
 resolver.resolve({
   code: 8,
   rawMessage: "quota",
-  details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "QUOTA_EXCEEDED" }],
+  details: [
+    {
+      "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+      reason: "QUOTA_EXCEEDED",
+    },
+  ],
 }).message; // "You hit your plan limit."
 
 // Anything else: unknown fails safe.
@@ -125,7 +151,8 @@ export const t = initTRPC.create({
       data: {
         ...shape.data,
         // Codes and params (`too_small`, `minimum`) survive; flatten() would keep only messages.
-        issues: error.cause instanceof ZodError ? error.cause.issues : undefined,
+        issues:
+          error.cause instanceof ZodError ? error.cause.issues : undefined,
       },
     };
   },
@@ -191,7 +218,11 @@ Field **labels** come from a root-level `fields` object in your catalog (note: n
 
 ```ts
 import { createIntl } from "typedintl";
-import { createErrorResolver, rfc9457Adapter, structuredCodeAdapter } from "typedintl/errors";
+import {
+  createErrorResolver,
+  rfc9457Adapter,
+  structuredCodeAdapter,
+} from "typedintl/errors";
 
 const en = {
   errors: {
@@ -225,8 +256,10 @@ resolved.message; // "Please fix the highlighted fields."
 resolved.fields.map((field) => [field.dotPath, field.message]);
 // [["email", "Enter a valid email address."], ["password", "Password must be at least 8 characters."]]
 
-resolver.toToastError({ code: "validation.failed", fields: { email: { code: "invalid_email" } } })
-  .message;
+resolver.toToastError({
+  code: "validation.failed",
+  fields: { email: { code: "invalid_email" } },
+}).message;
 // "Enter a valid email address." (toasts surface the first field of a validation failure)
 ```
 
@@ -264,7 +297,8 @@ interface LegacyError {
 export const legacyAdapter: ErrorWireAdapter = {
   name: "legacy",
   parse(raw) {
-    if (typeof raw !== "object" || raw === null || !("err_no" in raw)) return undefined;
+    if (typeof raw !== "object" || raw === null || !("err_no" in raw))
+      return undefined;
     const { err_no: errNo, err_msg: errMsg } = raw as Partial<LegacyError>;
     if (typeof errNo !== "number") return undefined;
     return { code: `legacy.${errNo}`, serverMessage: errMsg };
@@ -290,7 +324,12 @@ Error params arrive as JSON. Use `paramFormatters` to format them for the locale
 
 ```ts
 import { createIntl } from "typedintl";
-import { bytes, createErrorResolver, money, structuredCodeAdapter } from "typedintl/errors";
+import {
+  bytes,
+  createErrorResolver,
+  money,
+  structuredCodeAdapter,
+} from "typedintl/errors";
 
 const en = {
   errors: {
@@ -305,13 +344,17 @@ const resolver = createErrorResolver({
   adapters: [structuredCodeAdapter],
   paramFormatters: { limit: bytes, price: money },
   onIssue: (issue) => {
-    if (issue.kind === "missing-translation") console.warn(`No translation for ${issue.code}`);
+    if (issue.kind === "missing-translation")
+      console.warn(`No translation for ${issue.code}`);
   },
 });
 
-resolver.resolve({ code: "upload.too_large", params: { limit: 1_572_864 } }).message; // "Files over 1.5 MB are not allowed."
-resolver.resolve({ code: "billing.out_of_credit", params: { price: 1999, currency: "USD" } })
-  .message; // "You need $19.99 more."
+resolver.resolve({ code: "upload.too_large", params: { limit: 1_572_864 } })
+  .message; // "Files over 1.5 MB are not allowed."
+resolver.resolve({
+  code: "billing.out_of_credit",
+  params: { price: 1999, currency: "USD" },
+}).message; // "You need $19.99 more."
 ```
 
 `money` takes minor units (cents) and reads the currency from a sibling `currency` param or from `{ amount, currency }`. `plainDate` anchors `YYYY-MM-DD` strings at UTC so they never shift a day.
@@ -339,7 +382,10 @@ export const covered: VerifyErrorMessages<typeof en, ApiErrors> = true;
 
 // Remove a message or add a placeholder the contract does not declare and the assignment fails with
 // 'Type "Missing translation for error code \"auth.expired\"" ...' or 'Invalid placeholder ...'.
-type Broken = VerifyErrorMessages<typeof en, ApiErrors & { "billing.failed": undefined }>;
+type Broken = VerifyErrorMessages<
+  typeof en,
+  ApiErrors & { "billing.failed": undefined }
+>;
 // @ts-expect-error "billing.failed" has no translation
 export const broken: Broken = true;
 ```
@@ -353,7 +399,11 @@ import type { VerifyErrorMessages } from "typedintl/errors";
 import type {} from "typedintl/syntax/icu";
 
 const en = {
-  errors: { cart: { full: "{count, plural, one {# item} other {# items}} is the limit." } },
+  errors: {
+    cart: {
+      full: "{count, plural, one {# item} other {# items}} is the limit.",
+    },
+  },
 } as const;
 
 export const icuCovered: VerifyErrorMessages<

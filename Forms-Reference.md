@@ -54,7 +54,8 @@ import {
 import { createZodV4ErrorMap, formatError } from "typedintl/forms";
 import * as z from "zod/v4";
 
-z.config({ customError: createZodV4ErrorMap() }); // encode issues; translate when displayed
+// encode issues; translate when displayed
+z.config({ customError: createZodV4ErrorMap() });
 
 const result = z.string().min(3).safeParse("ab");
 const message = result.error?.issues[0]?.message ?? "";
@@ -81,10 +82,17 @@ formatError(message, (key, params) => `${key} ${JSON.stringify(params)}`);
 ```tsx
 import { useForm } from "react-hook-form";
 import { createIntl } from "typedintl";
-import { applyApiErrorsRHF, formatFieldError, typedResolver } from "typedintl/forms";
+import {
+  applyApiErrorsRHF,
+  formatFieldError,
+  typedResolver,
+} from "typedintl/forms";
 import * as z from "zod/v4";
 
-const en = { validation: { too_small: "Too short" }, errors: { taken: "Already taken" } } as const;
+const en = {
+  validation: { too_small: "Too short" },
+  errors: { taken: "Already taken" },
+} as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
 const schema = z.object({ email: z.string().min(3) });
 

@@ -6,7 +6,8 @@ This page covers the React bindings in isolation: the provider, hooks, `T`, rich
 
 `createReactIntl(intl)` returns an `IntlProvider`, hooks and a `T` component that are already typed against your catalog, locales and syntax. You do not pass generics at call sites, which makes it the recommended entry point.
 
-```tsx title="i18n.ts"
+```tsx
+// i18n.ts
 import { createIntl, type LocaleShape } from "typedintl";
 import { createReactIntl } from "typedintl/providers/react";
 import { icuSyntax } from "typedintl/syntax/icu";
@@ -25,13 +26,24 @@ const fr: LocaleShape<typeof en> = {
   auth: { title: "Connexion", submit: "Continuer" },
 };
 
-export const intl = createIntl({ defaultLocale: "en", locales: { en, fr }, syntax: icuSyntax });
+export const intl = createIntl({
+  defaultLocale: "en",
+  locales: { en, fr },
+  syntax: icuSyntax,
+});
 
-export const { IntlProvider, useTranslations, useLocale, useOnLocaleChange, useNow, T } =
-  createReactIntl(intl);
+export const {
+  IntlProvider,
+  useTranslations,
+  useLocale,
+  useOnLocaleChange,
+  useNow,
+  T,
+} = createReactIntl(intl);
 ```
 
-```tsx title="app.tsx"
+```tsx
+// app.tsx
 import { IntlProvider, useLocale, useTranslations, T } from "./i18n";
 
 function Header() {
@@ -45,7 +57,9 @@ function Header() {
       <p>{tAuth("title")}</p>
       <p>{t("inbox", { count: 3 })}</p>
       <T id="auth.submit" />
-      <button onClick={() => void setLocale(locale === "en" ? "fr" : "en")}>{locale}</button>
+      <button onClick={() => void setLocale(locale === "en" ? "fr" : "en")}>
+        {locale}
+      </button>
     </header>
   );
 }
@@ -168,14 +182,19 @@ Pass a promise to suspend until a namespace is loaded. This needs React 19's `us
 import { createIntl } from "typedintl";
 import { createReactIntl } from "typedintl/providers/react";
 
-const en = { home: { title: "Home" }, checkout: { title: "Checkout", pay: "Pay now" } } as const;
+const en = {
+  home: { title: "Home" },
+  checkout: { title: "Checkout", pay: "Pay now" },
+} as const;
 
 const intl = createIntl({
   defaultLocale: "en",
   locales: { en, fr: undefined },
   // Node ESM needs the JSON import attribute; bundlers accept it too.
   load: (locale, namespace) =>
-    import(`./locales/${locale}/${namespace ?? "index"}.json`, { with: { type: "json" } }),
+    import(`./locales/${locale}/${namespace ?? "index"}.json`, {
+      with: { type: "json" },
+    }),
 });
 const { IntlProvider, useTranslations, useLocale } = createReactIntl(intl);
 

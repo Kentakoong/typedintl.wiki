@@ -10,7 +10,6 @@ typedintl is ESM only and needs Node.js 22.12 or newer (22.18 or newer to load a
 
 ## Hello world
 
-<!-- prettier-ignore -->
 ```tsx
 // i18n.ts
 import { defineI18n } from "typedintl/providers/react";
@@ -18,10 +17,18 @@ export const { IntlProvider, useTranslations, useLocale } = defineI18n({
   messages: { hello: "Hello, {name}!" }, // default locale "en", built-in simple syntax
   load: { de: { hello: "Hallo, {name}!" } },
 });
+
 // App.tsx
 import { IntlProvider, useTranslations } from "./i18n";
-function Hello() { const t = useTranslations(); return <p>{t("hello", { name: "Ada" })}</p>; }
-export const App = () => <IntlProvider><Hello /></IntlProvider>;
+function Hello() {
+  const t = useTranslations();
+  return <p>{t("hello", { name: "Ada" })}</p>;
+}
+export const App = () => (
+  <IntlProvider>
+    <Hello />
+  </IntlProvider>
+);
 ```
 
 That is the whole setup. `defineI18n` returns hooks that are already bound to your catalog, so there is no `Register` augmentation and no generics at call sites:
@@ -81,7 +88,8 @@ import * as en from "./locales/en"; // the default locale: a barrel of its names
 export const i18n = defineI18n({
   config,
   messages: en,
-  load: glob(import.meta.glob(["./locales/*/*.ts", "!./locales/en/**"])), // the other locales
+  // the other locales
+  load: glob(import.meta.glob(["./locales/*/*.ts", "!./locales/en/**"])),
 });
 export const { IntlProvider, useTranslations, useLocale, T } = i18n;
 export type Locale = LocaleOf<typeof i18n>; // "en" | "de" | "fr"
@@ -333,7 +341,8 @@ const intl = createIntl({
   fallbackLocale: "en",
   locales: { en, fr: {} },
   onMissing: ({ locale, key, fallbackLocale, reason }) => {
-    if (reason === "format-error") console.error(`Bad message ${key} in ${locale}`);
+    if (reason === "format-error")
+      console.error(`Bad message ${key} in ${locale}`);
     else if (fallbackLocale !== undefined)
       console.warn(`${key} missing in ${locale}, used ${fallbackLocale}`);
     else console.error(`${key} missing everywhere`);

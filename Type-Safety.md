@@ -21,7 +21,10 @@ Write the default catalog with `as const`. TypeScript then keeps each message as
 import { createIntl, type LocaleShape } from "typedintl";
 
 const en = { greeting: "Hello {name}", nav: { home: "Home" } } as const;
-const fr: LocaleShape<typeof en> = { greeting: "Bonjour {name}", nav: { home: "Accueil" } };
+const fr: LocaleShape<typeof en> = {
+  greeting: "Bonjour {name}",
+  nav: { home: "Accueil" },
+};
 const intl = createIntl({ defaultLocale: "en", locales: { en, fr } });
 
 intl.t("greeting", { name: "Ada" });
@@ -54,8 +57,14 @@ intl.t(($) => $.home.title, { name: "Ada" });
 import { createIntl, msg } from "typedintl";
 import { icuSyntax } from "typedintl/syntax/icu";
 
-const en = { inbox: "{count, plural, one {# message} other {# messages}}" } as const;
-const intl = createIntl({ defaultLocale: "en", locales: { en }, syntax: icuSyntax });
+const en = {
+  inbox: "{count, plural, one {# message} other {# messages}}",
+} as const;
+const intl = createIntl({
+  defaultLocale: "en",
+  locales: { en },
+  syntax: icuSyntax,
+});
 
 const checked = msg<typeof en, "icu">(($) => $.inbox, { count: 2 });
 const unchecked = msg("inbox", { count: 2 });
@@ -67,12 +76,16 @@ intl.t(unchecked);
 
 `intl.t` is always fully typed. Exports that are not bound to an instance (the React hooks from `typedintl/providers/react`, `createErrorResolver`, `tiError`) accept any key unless told the catalog. In an app with a single instance, augment `Register` once and they all pick up its catalog, locales and syntax:
 
-```ts title="src/i18n.ts"
+```ts
+// src/i18n.ts
 import { createIntl } from "typedintl";
 
 const en = { greeting: "Hello {name}", auth: { title: "Sign in" } } as const;
 
-export const intl = createIntl({ defaultLocale: "en", locales: { en, fr: en } });
+export const intl = createIntl({
+  defaultLocale: "en",
+  locales: { en, fr: en },
+});
 
 declare module "typedintl" {
   interface Register {
@@ -81,7 +94,8 @@ declare module "typedintl" {
 }
 ```
 
-```tsx title="src/title.tsx"
+```tsx
+// src/title.tsx
 import { T, useLocale, useTranslations } from "typedintl/providers/react";
 
 export function Title() {
@@ -93,7 +107,9 @@ export function Title() {
       <h1>{t("greeting", { name: "Ada" })}</h1>
       <h2>{tAuth("title")}</h2>
       <T id="greeting" params={{ name: "Ada" }} />
-      <button onClick={() => void setLocale(locale === "en" ? "fr" : "en")}>{locale}</button>
+      <button onClick={() => void setLocale(locale === "en" ? "fr" : "en")}>
+        {locale}
+      </button>
     </>
   );
 }
@@ -116,7 +132,10 @@ const routes = defineLocalizedRoutes({
   locales: ["en", "de"],
   defaultLocale: "en",
   prefixMode: "as-needed",
-  pathnames: { "/about": { de: "/ueber-uns" }, "/users/[id]": { de: "/nutzer/[id]" } },
+  pathnames: {
+    "/about": { de: "/ueber-uns" },
+    "/users/[id]": { de: "/nutzer/[id]" },
+  },
 });
 
 routes.withLocale("/users/[id]", "de", { id: "42" }); // "/de/nutzer/42"
@@ -204,8 +223,14 @@ Parameters are exact. An unused parameter is an error on purpose: it usually mea
 import { createIntl } from "typedintl";
 import { icuSyntax } from "typedintl/syntax/icu";
 
-const en = { inbox: "{count, plural, one {# message} other {# messages}}" } as const;
-const intl = createIntl({ defaultLocale: "en", locales: { en }, syntax: icuSyntax });
+const en = {
+  inbox: "{count, plural, one {# message} other {# messages}}",
+} as const;
+const intl = createIntl({
+  defaultLocale: "en",
+  locales: { en },
+  syntax: icuSyntax,
+});
 
 // @ts-expect-error count must be a number
 intl.t("inbox", { count: "3" });
@@ -252,7 +277,10 @@ Add the key. If an array may legitimately have a different length in some locale
 import { createIntl } from "typedintl";
 
 const en = { hi: "Hi" } as const;
-const intl = createIntl({ defaultLocale: "en", locales: { en, fr: { hi: "Salut" } } });
+const intl = createIntl({
+  defaultLocale: "en",
+  locales: { en, fr: { hi: "Salut" } },
+});
 
 // @ts-expect-error "de" is not configured
 void intl.setLocale("de");

@@ -26,7 +26,8 @@ The error contract (`apiErrors`) lives in a package shared with the frontend, [`
 
 ## 1. Config and catalogs
 
-```ts title="typedintl.config.ts"
+```ts
+// typedintl.config.ts
 import { defineConfig } from "typedintl/config";
 
 // Read by the app (`defineI18n({ config })`) and by the CLI (`typedintl check`).
@@ -40,7 +41,8 @@ export default defineConfig({
 });
 ```
 
-```ts title="src/locales/en/errors.ts"
+```ts
+// src/locales/en/errors.ts
 import { apiErrors } from "@typedintl-examples/api-contract";
 import { errorMessages } from "typedintl/errors";
 
@@ -52,7 +54,10 @@ export const errors = errorMessages(
   "icu",
 )({
   auth: {
-    email_taken: { message: "{email} is already registered.", title: "Email already registered" },
+    email_taken: {
+      message: "{email} is already registered.",
+      title: "Email already registered",
+    },
   },
   credits: {
     not_found: {
@@ -60,20 +65,26 @@ export const errors = errorMessages(
       title: "Credit account not found",
     },
     insufficient: {
-      message: "You need {required, plural, one {# credit} other {# credits}}; you have {balance}.",
+      message:
+        "You need {required, plural, one {# credit} other {# credits}}; you have {balance}.",
       title: "Not enough credits",
     },
   },
   validation: {
-    failed: { message: "Some fields need attention.", title: "Validation failed" },
+    failed: {
+      message: "Some fields need attention.",
+      title: "Validation failed",
+    },
     required: { message: "This field is required." },
     min: { message: "Must be at least {min, number}." },
     max: { message: "Must be at most {max, number}." },
     min_length: {
-      message: "Must be at least {min, plural, one {# character} other {# characters}}.",
+      message:
+        "Must be at least {min, plural, one {# character} other {# characters}}.",
     },
     max_length: {
-      message: "Must be at most {max, plural, one {# character} other {# characters}}.",
+      message:
+        "Must be at most {max, plural, one {# character} other {# characters}}.",
     },
     length: { message: "Must be exactly {length} long." },
     one_of: { message: "Choose one of {values}." },
@@ -98,7 +109,8 @@ export const errors = errorMessages(
 });
 ```
 
-```ts title="src/locales/en/index.ts"
+```ts
+// src/locales/en/index.ts
 export { common } from "./common.ts";
 export { emails } from "./emails.ts";
 export { errors } from "./errors.ts";
@@ -108,7 +120,8 @@ The `errors` section lists every code of the contract with its message (and an o
 
 ## 2. The instance and the problems
 
-```ts title="src/i18n.ts"
+```ts
+// src/i18n.ts
 import { apiErrors } from "@typedintl-examples/api-contract";
 import { defineI18n } from "typedintl";
 import { bindErrors, createProblems } from "typedintl/errors";
@@ -123,7 +136,8 @@ export const i18n = defineI18n({
   messages: en,
   load: { de }, // inline on a server, checked against the shape of `en`
   syntax: icuSyntax,
-  errors: bindErrors(apiErrors), // a missing or wrong error message is a compile error here
+  // a missing or wrong error message is a compile error here
+  errors: bindErrors(apiErrors),
 });
 
 // Typed problems; `title` and `detail` are localized from the catalog in the request locale.
@@ -137,27 +151,40 @@ One instance serves every request: it never changes locale. `i18n.forLocale(loca
 
 ## 3. The app
 
-```ts title="src/app.ts"
+```ts
+// src/app.ts
 import { Hono } from "hono";
-import { i18nMiddleware, problemHandler, type I18nEnv } from "typedintl/server/hono";
+import {
+  i18nMiddleware,
+  problemHandler,
+  type I18nEnv,
+} from "typedintl/server/hono";
 import * as z from "zod";
 import { renderWelcomeEmail } from "./emails.ts";
 import { i18n, problems } from "./i18n.ts";
 
-const signUpSchema = z.object({ email: z.email(), password: z.string().min(8) });
+const signUpSchema = z.object({
+  email: z.email(),
+  password: z.string().min(8),
+});
 const registered = new Set(["taken@example.com"]);
 const credits = new Map([["ada", 3]]);
 
 export const app = new Hono<I18nEnv<typeof i18n>>();
 
-app.use(i18nMiddleware(i18n)); // c.var.locale, c.var.intl, c.var.t, Vary, Content-Language
-app.onError(problemHandler(problems)); // every thrown problem becomes localized problem+json
+// c.var.locale, c.var.intl, c.var.t, Vary, Content-Language
+app.use(i18nMiddleware(i18n));
+// every thrown problem becomes localized problem+json
+app.onError(problemHandler(problems));
 app.notFound(() => {
   throw problems.problem("request.not_found");
 });
 
 app.get("/", (c) =>
-  c.json({ locale: c.var.locale, message: c.var.t("common.greeting", { name: "Ada" }) }),
+  c.json({
+    locale: c.var.locale,
+    message: c.var.t("common.greeting", { name: "Ada" }),
+  }),
 );
 
 app.get("/api/cart", (c) => {
@@ -180,16 +207,19 @@ app.post("/api/signup", async (c) => {
 app.get("/api/credits/:id", (c) => {
   const id = c.req.param("id");
   const balance = credits.get(id);
-  if (balance === undefined) throw problems.problem("credits.not_found", { id });
+  if (balance === undefined)
+    throw problems.problem("credits.not_found", { id });
   return c.json({ id, balance });
 });
 
 app.post("/api/credits/:id/spend", (c) => {
   const id = c.req.param("id");
   const balance = credits.get(id);
-  if (balance === undefined) throw problems.problem("credits.not_found", { id });
+  if (balance === undefined)
+    throw problems.problem("credits.not_found", { id });
   const required = Number(c.req.query("amount") ?? "1");
-  if (required > balance) throw problems.problem("credits.insufficient", { required, balance });
+  if (required > balance)
+    throw problems.problem("credits.insufficient", { required, balance });
   credits.set(id, balance - required);
   return c.json({ id, balance: balance - required });
 });
@@ -236,7 +266,8 @@ The `code` and `params` never change with the locale: clients that use typedintl
 
 ## 5. Emails and other text
 
-```ts title="src/emails.ts"
+```ts
+// src/emails.ts
 import type { i18n } from "./i18n.ts";
 
 /** Render a plain-text email with the recipient's locale (`i18n.forLocale(locale)`). */
@@ -256,16 +287,23 @@ Render with the recipient's locale, not the current request's: call `i18n.forLoc
 
 ## Checks and tests
 
-```ts title="test/app.test.ts"
+```ts
+// test/app.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { app } from "../src/app.ts";
 
-const get = (path: string, headers: Record<string, string> = {}) => app.request(path, { headers });
+const get = (path: string, headers: Record<string, string> = {}) =>
+  app.request(path, { headers });
 
 test("detects the locale from Accept-Language and says so", async () => {
-  const response = await get("/", { "Accept-Language": "de-DE,de;q=0.9,en;q=0.5" });
-  assert.deepEqual(await response.json(), { locale: "de", message: "Hallo, Ada!" });
+  const response = await get("/", {
+    "Accept-Language": "de-DE,de;q=0.9,en;q=0.5",
+  });
+  assert.deepEqual(await response.json(), {
+    locale: "de",
+    message: "Hallo, Ada!",
+  });
   assert.equal(response.headers.get("Content-Language"), "de");
   assert.match(response.headers.get("Vary") ?? "", /Accept-Language/);
   assert.equal(response.headers.get("Set-Cookie"), null); // nothing was chosen explicitly
@@ -286,7 +324,9 @@ test("falls back to the default locale", async () => {
 
 test("ICU plurals follow the locale", async () => {
   const response = await get("/api/cart?items=1", { "Accept-Language": "de" });
-  assert.deepEqual(await response.json(), { summary: "1 Artikel in deinem Warenkorb" });
+  assert.deepEqual(await response.json(), {
+    summary: "1 Artikel in deinem Warenkorb",
+  });
 });
 
 interface Problem {
@@ -302,26 +342,40 @@ interface Problem {
 const post = (path: string, body: unknown, language: string) =>
   app.request(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Accept-Language": language },
+    headers: {
+      "Content-Type": "application/json",
+      "Accept-Language": language,
+    },
     body: JSON.stringify(body),
   });
 
 async function problemOf(response: Response, status: number): Promise<Problem> {
   assert.equal(response.status, status);
-  assert.match(response.headers.get("Content-Type") ?? "", /application\/problem\+json/);
+  assert.match(
+    response.headers.get("Content-Type") ?? "",
+    /application\/problem\+json/,
+  );
   assert.equal(response.headers.get("Typedintl-Contract"), "shop-api@1.0.0");
   return (await response.json()) as Problem;
 }
 
 test("Zod issues become typed validation problems", async () => {
-  const response = await post("/api/signup", { email: "nope", password: "short" }, "de");
+  const response = await post(
+    "/api/signup",
+    { email: "nope", password: "short" },
+    "de",
+  );
   const body = await problemOf(response, 422);
   assert.equal(body.code, "validation.failed");
   assert.equal(body.title, "Validierung fehlgeschlagen");
   assert.equal(response.headers.get("Content-Language"), "de");
   assert.deepEqual(body.errors, [
     { field: "email", code: "validation.format", params: { format: "email" } },
-    { field: "password", code: "validation.min_length", params: { min: 8, unit: "characters" } },
+    {
+      field: "password",
+      code: "validation.min_length",
+      params: { min: 8, unit: "characters" },
+    },
   ]);
 });
 
@@ -334,7 +388,11 @@ test("a taken email is a field problem with typed params", async () => {
   const body = await problemOf(response, 422);
   assert.equal(body.code, "validation.failed");
   assert.deepEqual(body.errors, [
-    { field: "email", code: "auth.email_taken", params: { email: "taken@example.com" } },
+    {
+      field: "email",
+      code: "auth.email_taken",
+      params: { email: "taken@example.com" },
+    },
   ]);
 });
 
@@ -348,7 +406,9 @@ test("a thrown problem keeps its status, code and params", async () => {
 });
 
 test("the title and detail follow Accept-Language", async () => {
-  const response = await get("/api/credits/zed", { "Accept-Language": "de-DE,de;q=0.9" });
+  const response = await get("/api/credits/zed", {
+    "Accept-Language": "de-DE,de;q=0.9",
+  });
   const body = await problemOf(response, 404);
   assert.equal(response.headers.get("Content-Language"), "de");
   assert.equal(body.code, "credits.not_found"); // the code never changes
@@ -375,18 +435,25 @@ test("unsupported languages fall back to the default locale", async () => {
 });
 
 test("unknown routes are the request.not_found problem", async () => {
-  const body = await problemOf(await get("/nope", { "Accept-Language": "en" }), 404);
+  const body = await problemOf(
+    await get("/nope", { "Accept-Language": "en" }),
+    404,
+  );
   assert.equal(body.code, "request.not_found");
   assert.equal(body.detail, "We could not find what you were looking for.");
 });
 
 test("a successful spend returns data, not a problem", async () => {
-  const response = await app.request("/api/credits/ada/spend?amount=1", { method: "POST" });
+  const response = await app.request("/api/credits/ada/spend?amount=1", {
+    method: "POST",
+  });
   assert.deepEqual(await response.json(), { id: "ada", balance: 2 });
 });
 
 test("emails render with the recipient locale", async () => {
-  const response = await get("/emails/welcome?name=Lena", { "Accept-Language": "de" });
+  const response = await get("/emails/welcome?name=Lena", {
+    "Accept-Language": "de",
+  });
   const text = await response.text();
   assert.match(text, /^Willkommen bei Typed Shop, Lena/);
   assert.match(text, /3 Guthaben/);
@@ -403,7 +470,8 @@ The core is framework-independent: `detectLocale` takes a Web `Request`, and the
 
 Build a `Request` view of the incoming message for detection and keep the rest identical. `runWithLocale(locale, next)` keeps the locale for the async work started by later handlers.
 
-```ts title="src/express-locale.ts"
+```ts
+// src/express-locale.ts
 import { detectLocale, runWithLocale } from "typedintl/server";
 import { i18n } from "./i18n.ts";
 
@@ -418,7 +486,11 @@ interface ExpressResponse {
   setHeader(name: string, value: string): void;
 }
 
-export function localeMiddleware(req: ExpressRequest, res: ExpressResponse, next: () => void) {
+export function localeMiddleware(
+  req: ExpressRequest,
+  res: ExpressResponse,
+  next: () => void,
+) {
   const request = new Request(`http://localhost${req.originalUrl}`, {
     headers: {
       "accept-language": req.get("accept-language") ?? "",

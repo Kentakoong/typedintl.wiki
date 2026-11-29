@@ -127,7 +127,10 @@ const routes = defineLocalizedRoutes({
   locales: ["en", "de"],
   defaultLocale: "en",
   prefixMode: "as-needed",
-  pathnames: { "/about": { en: "/about", de: "/ueber-uns" }, "/blog/[slug]": "/blog/[slug]" },
+  pathnames: {
+    "/about": { en: "/about", de: "/ueber-uns" },
+    "/blog/[slug]": "/blog/[slug]",
+  },
 });
 
 const entries = getSitemapEntries({

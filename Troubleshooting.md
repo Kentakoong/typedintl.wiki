@@ -9,7 +9,9 @@ Key, selector and scope types expand at most 8 levels of nested objects. Past th
 ```ts
 import { createIntl } from "typedintl";
 
-const en = { a: { b: { c: { d: { e: { f: { g: { h: { i: "deep" } } } } } } } } } as const;
+const en = {
+  a: { b: { c: { d: { e: { f: { g: { h: { i: "deep" } } } } } } } },
+} as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
 
 // @ts-expect-error depth 9 is not typed
@@ -51,7 +53,11 @@ import { createIntl } from "typedintl";
 import { icuSyntax } from "typedintl/syntax/icu";
 
 const en = { spelled: "{n, spellout}" } as const;
-const intl = createIntl({ defaultLocale: "en", locales: { en }, syntax: icuSyntax });
+const intl = createIntl({
+  defaultLocale: "en",
+  locales: { en },
+  syntax: icuSyntax,
+});
 
 // @ts-expect-error unsupported ICU argument type
 intl.t("spelled", { n: 1 });
@@ -72,7 +78,11 @@ import { createIntl } from "typedintl";
 import { icuSyntax } from "typedintl/syntax/icu";
 
 const en = { pronoun: "{who, select, male {He} female {She}}" } as const;
-const intl = createIntl({ defaultLocale: "en", locales: { en }, syntax: icuSyntax });
+const intl = createIntl({
+  defaultLocale: "en",
+  locales: { en },
+  syntax: icuSyntax,
+});
 
 // @ts-expect-error add an `other {They}` case
 intl.t("pronoun", { who: "male" });

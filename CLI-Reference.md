@@ -212,8 +212,10 @@ The IR is produced by the `typedintl` installed in your project (the CLI's peer 
 The bundler counterpart of `typedintl compile`: each catalog module gets its own precompiled IR at build time and the ICU parser leaves the bundle, with nothing generated on disk. App code keeps `icuSyntax` from `typedintl/syntax/icu`. See [Precompiling ICU messages](Message-Syntax#precompiling-icu-messages).
 
 ```ts
-import { withTypedintl } from "@typedintl/cli/next"; // Next 15.5+ or 16.4+: export default withTypedintl(config)
-import { typedintl } from "@typedintl/cli/vite"; // Vite 6.4+, 7.3+ or 8.4+: plugins: [typedintl()]
+// Next 15.5+ or 16.4+: export default withTypedintl(config)
+import { withTypedintl } from "@typedintl/cli/next";
+// Vite 6.4+, 7.3+ or 8.4+: plugins: [typedintl()]
+import { typedintl } from "@typedintl/cli/vite";
 ```
 
 Verified with Next 15.5 and 16.4 (`next build` with webpack and with Turbopack) and Vite 6.4, 7.3 and 8.4.
@@ -336,7 +338,9 @@ Keeps a copy of another repository's [error registry](Error-Contract#sharing-the
 
 **`pull`** reads the source, validates it (nothing is written when it has issues; exit 1), writes it to `--out`, generates every `--gen` target from it (`ts:<file>` runs `gen errors --lang ts`, `json:<file>` `--lang json`, `go:<file>[,package=<name>]` `--lang go --out <file>` with the package name (default `apierrors`), `py:<file>` `--lang py`) and writes the lock. Without `--from`, it pulls again from the lock's `source`.
 
-```json title="errors.registry.lock.json"
+**`errors.registry.lock.json`**
+
+```json
 {
   "source": "git+https://github.com/acme/api.git#contract/errors.registry.json",
   "name": "shop-api",

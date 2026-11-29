@@ -4,7 +4,8 @@ This guide covers authoring the registry, using it on the server and in the brow
 
 ## Authoring the registry
 
-```ts title="contract/errors.ts"
+```ts
+// contract/errors.ts
 import { defineErrors, p, validationCodes } from "typedintl/errors";
 
 export const apiErrors = defineErrors({
@@ -23,9 +24,17 @@ export const apiErrors = defineErrors({
     },
     "credits.insufficient": {
       status: 402,
-      params: { required: p.integer(), balance: p.integer(), resetsAt: p.datetime().optional() },
+      params: {
+        required: p.integer(),
+        balance: p.integer(),
+        resetsAt: p.datetime().optional(),
+      },
     },
-    "credits.plan_required": { status: 403, surface: "screen", params: { plan: p.enum("plan") } },
+    "credits.plan_required": {
+      status: 403,
+      surface: "screen",
+      params: { plan: p.enum("plan") },
+    },
   },
 });
 
@@ -76,7 +85,8 @@ On the server, `datetime` takes a `Date` or a `DateTimeString`, `date` takes a `
 
 `errorMessages(registry, syntax)` checks one locale's errors catalog where it is written. Use it for every locale, not only the default one:
 
-```ts title="locales/en/errors.ts"
+```ts
+// locales/en/errors.ts
 import { errorMessages } from "typedintl/errors";
 import { icuSyntax } from "typedintl/syntax/icu";
 import { apiErrors } from "../../contract/errors";
@@ -94,7 +104,8 @@ export const errors = errorMessages(
   },
   credits: {
     insufficient: {
-      message: "You need {required, plural, one {# credit} other {# credits}}; you have {balance}.",
+      message:
+        "You need {required, plural, one {# credit} other {# credits}}; you have {balance}.",
     },
     plan_required: { message: "This needs the {plan} plan." },
   },
@@ -104,10 +115,12 @@ export const errors = errorMessages(
     min: { message: "Must be at least {min, number}." },
     max: { message: "Must be at most {max, number}." },
     min_length: {
-      message: "Must be at least {min, plural, one {# character} other {# characters}}.",
+      message:
+        "Must be at least {min, plural, one {# character} other {# characters}}.",
     },
     max_length: {
-      message: "Must be at most {max, plural, one {# character} other {# characters}}.",
+      message:
+        "Must be at most {max, plural, one {# character} other {# characters}}.",
     },
     length: { message: "Must be exactly {length} long." },
     one_of: { message: "Choose one of {values}." },
@@ -156,7 +169,8 @@ Write every locale's errors catalog with `errorMessages`, not as `LocaleShape<ty
 
 ## Backend
 
-```ts title="server/problems.ts"
+```ts
+// server/problems.ts
 import { createProblems } from "typedintl/errors";
 import { z } from "zod";
 import { apiErrors } from "../contract/errors";
@@ -177,7 +191,9 @@ export async function handleSignup(request: Request): Promise<Response> {
     if (result.data.email === "taken@example.com") {
       // A conflict on one input is a field error: 422 with errors[], see below.
       throw problems.validation([
-        problems.field("email", "auth.email_taken", { email: result.data.email }),
+        problems.field("email", "auth.email_taken", {
+          email: result.data.email,
+        }),
       ]);
     }
     return Response.json({ ok: true });
@@ -226,11 +242,14 @@ Browsers hide non-safelisted headers from cross-origin scripts. If the client ca
 
 Report a conflict that belongs to one input, such as an email that is already registered or a username that is taken, as a field error inside a validation problem, not as a top-level `409`:
 
-```ts title="server/conflicts.ts"
+```ts
+// server/conflicts.ts
 import { problems } from "./problems";
 
 export function rejectTakenEmail(email: string): never {
-  throw problems.validation([problems.field("email", "auth.email_taken", { email })]);
+  throw problems.validation([
+    problems.field("email", "auth.email_taken", { email }),
+  ]);
 }
 ```
 
@@ -246,7 +265,8 @@ The server sends codes and params, and typedintl clients render them. For client
 
 With Hono, register the handler once. `problemHandler` reads the request locale that `i18nMiddleware` set:
 
-```ts title="server/app.ts"
+```ts
+// server/app.ts
 import { Hono } from "hono";
 import { defineI18n } from "typedintl";
 import { bindErrors, createProblems } from "typedintl/errors";
@@ -265,14 +285,16 @@ const localized = createProblems(apiErrors, { localize: i18n });
 
 export const app = new Hono();
 app.use(i18nMiddleware(i18n));
-app.onError(problemHandler(localized)); // adds Content-Language when the problem was localized
+// adds Content-Language when the problem was localized
+app.onError(problemHandler(localized));
 ```
 
 `problemHandler` also maps Hono's `HTTPException` 400, 404 and 413 to `request.malformed`, `request.not_found` and `request.body_too_large` when the registry has them.
 
 ## Frontend
 
-```ts title="client/errors.ts"
+```ts
+// client/errors.ts
 import { createIntl } from "typedintl";
 import { createErrorClient } from "typedintl/errors";
 import { icuSyntax } from "typedintl/syntax/icu";
@@ -288,11 +310,16 @@ export const intl = createIntl({
 export const errorClient = createErrorClient(apiErrors, { intl });
 
 export async function buyCredits(): Promise<string | undefined> {
-  const response = await fetch("/api/credits", { method: "POST" }).catch((error: unknown) => error);
+  const response = await fetch("/api/credits", { method: "POST" }).catch(
+    (error: unknown) => error,
+  );
   if (response instanceof Response && response.ok) return undefined;
   const problem = await errorClient.parse(response);
   if (errorClient.is(problem, "credits.insufficient")) {
-    console.info(problem.params.required - problem.params.balance, "credits missing");
+    console.info(
+      problem.params.required - problem.params.balance,
+      "credits missing",
+    );
   }
   const { message, supportText } = errorClient.present(problem);
   return supportText === undefined ? message : `${message} ${supportText}`;
@@ -323,7 +350,8 @@ The restored error holds that document as untrusted data. `errorClient.from(erro
 
 `bindErrors(registry, options?)` hands the registry and the `createErrorClient` options to [`defineI18n`](Core-Reference#definei18noptions). The default catalog's `errors` section is then checked against the registry at the `defineI18n` call (the same check as `errorMessages`), and the result carries the client:
 
-```ts title="client/i18n.ts"
+```ts
+// client/i18n.ts
 import { bindErrors } from "typedintl/errors";
 import { defineI18n } from "typedintl/providers/react";
 import { icuSyntax } from "typedintl/syntax/icu";
@@ -342,16 +370,28 @@ export const { IntlProvider, useErrorClient } = i18n;
 - `i18n.forLocale(locale).errors` is a client fixed to one locale, for emails and other server-side rendering.
 - In React, `useErrorClient()` returns the client of the nearest `IntlProvider`'s instance. It re-renders on locale change and returns a new client then, so memoized presentations recompute:
 
-```tsx title="client/CheckoutError.tsx"
+```tsx
+// client/CheckoutError.tsx
 import { useMemo } from "react";
 import type { Problem } from "typedintl/errors";
 import type { apiErrors } from "../contract/errors";
 import { useErrorClient } from "./i18n";
 
-export function CheckoutError({ problem }: { readonly problem: Problem<typeof apiErrors> }) {
+export function CheckoutError({
+  problem,
+}: {
+  readonly problem: Problem<typeof apiErrors>;
+}) {
   const errors = useErrorClient();
-  const { message, supportText } = useMemo(() => errors.present(problem), [errors, problem]);
-  return <p role="alert">{supportText === undefined ? message : `${message} ${supportText}`}</p>;
+  const { message, supportText } = useMemo(
+    () => errors.present(problem),
+    [errors, problem],
+  );
+  return (
+    <p role="alert">
+      {supportText === undefined ? message : `${message} ${supportText}`}
+    </p>
+  );
 }
 ```
 
@@ -361,7 +401,8 @@ The client code is only bundled when you pass `errors`, so apps without an error
 
 `errorClient.toFormErrors(problem)` returns the `ApiErrorPayload` the form helpers already understand. Field errors keep their registry code and JSON params, untranslated. Pass the client's registry-aware translator, `errorClient.t`, to the helpers: it formats params by their declared type on every render, so server errors re-translate when the locale changes.
 
-```ts title="client/signup.ts"
+```ts
+// client/signup.ts
 import {
   applyApiErrorsRHF,
   createZodV4ErrorMap,
@@ -385,14 +426,21 @@ export const signupSchema = z.object({
   }),
 });
 
-export async function submit(response: Response, setError: RHFSetErrorFn): Promise<void> {
+export async function submit(
+  response: Response,
+  setError: RHFSetErrorFn,
+): Promise<void> {
   const problem = await errorClient.parse(response);
-  applyApiErrorsRHF(setError, errorClient.toFormErrors(problem, { fields: ["email", "password"] }));
+  applyApiErrorsRHF(
+    setError,
+    errorClient.toFormErrors(problem, { fields: ["email", "password"] }),
+  );
 }
 
 // In the component: formatFieldError(errors.email, errorClient.t)
-export const renderFieldError = (error: Parameters<typeof formatFieldError>[0]): string =>
-  formatFieldError(error, errorClient.t);
+export const renderFieldError = (
+  error: Parameters<typeof formatFieldError>[0],
+): string => formatFieldError(error, errorClient.t);
 ```
 
 - `fieldMap` renames server paths; with `fields`, errors for paths the form does not have go to the form banner.
@@ -424,7 +472,9 @@ typedintl contract pull \
 
 A Go or Python service generates its code the same way: `--gen go:internal/apierrors/errors_gen.go,package=apierrors` writes the Go package (registry file plus runtime files) and `--gen py:app/api_errors.py` the Python module. The lock records every `--gen` target and the hash of every file it generated, so `contract check` also catches stale Go and Python output.
 
-```json title="errors.registry.lock.json"
+**`errors.registry.lock.json`**
+
+```json
 {
   "source": "git+https://github.com/acme/api.git#contract/errors.registry.json",
   "name": "shop-api",
@@ -490,14 +540,16 @@ The result is validated before it is written. Then generate TypeScript with `gen
 
 `errorMessages` checks TypeScript catalogs while you type. `typedintl check` runs the same core rules on every locale, including JSON catalogs, once the registry is in the config:
 
-```ts title="typedintl.config.ts"
+```ts
+// typedintl.config.ts
 import { defineConfig } from "typedintl/config";
 
 export default defineConfig({
   locales: ["en", "de"],
   syntax: "icu",
   catalogs: "src/locales/{locale}/{namespace}.ts",
-  errors: { registry: "contract/errors.ts" }, // or a .json registry; namespace defaults to "errors"
+  // or a .json registry; namespace defaults to "errors"
+  errors: { registry: "contract/errors.ts" },
 });
 ```
 

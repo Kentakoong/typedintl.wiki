@@ -35,8 +35,12 @@ A hook called outside a provider throws `[typedintl] Missing <IntlProvider>`.
 
 ```typescript
 function useTranslations(): ReactTranslationFn<Catalog>;
-function useTranslations<const TScope>(namespace: TScope): ReactTranslationFn<Catalog[TScope]>;
-function useTranslations(promise: Promise<unknown>): ReactTranslationFn<Catalog>;
+function useTranslations<const TScope>(
+  namespace: TScope,
+): ReactTranslationFn<Catalog[TScope]>;
+function useTranslations(
+  promise: Promise<unknown>,
+): ReactTranslationFn<Catalog>;
 function useTranslations<const TScope>(
   namespace: TScope,
   promise: Promise<unknown>,
@@ -51,7 +55,9 @@ Returns the typed `t` for the nearest provider. Pass a `namespace` to scope keys
 import { createIntl } from "typedintl";
 import { createReactIntl } from "typedintl/providers/react";
 
-const en = { cart: { title: "Your cart", terms: "I accept the <link>terms</link>" } } as const;
+const en = {
+  cart: { title: "Your cart", terms: "I accept the <link>terms</link>" },
+} as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
 const { IntlProvider, useTranslations } = createReactIntl(intl);
 
@@ -60,7 +66,9 @@ function Cart() {
   return (
     <section>
       <h2>{t("title")}</h2>
-      <p>{t("terms", { link: (children) => <a href="/terms">{children}</a> })}</p>
+      <p>
+        {t("terms", { link: (children) => <a href="/terms">{children}</a> })}
+      </p>
     </section>
   );
 }
@@ -75,7 +83,10 @@ export const App = () => (
 ### `useLocale`
 
 ```typescript
-function useLocale(): readonly [locale: TLocale, setLocale: (locale: TLocale) => Promise<void>];
+function useLocale(): readonly [
+  locale: TLocale,
+  setLocale: (locale: TLocale) => Promise<void>,
+];
 ```
 
 The active locale and a setter that switches it (loading the catalog if needed). The tuple and the setter are referentially stable until the locale changes.
@@ -100,7 +111,9 @@ The current time for relative-date formatting. Without `updateInterval` it retur
 
 ```typescript
 function T(
-  props: { id: Key; params?: Params } | { msg: MessageDescriptor; params?: Params },
+  props:
+    | { id: Key; params?: Params }
+    | { msg: MessageDescriptor; params?: Params },
 ): ReactNode;
 ```
 
@@ -133,6 +146,7 @@ export const i18n = defineI18n({
   load: { de: { hello: "Hallo, {name}!" } },
 });
 export const { IntlProvider, useTranslations, useLocale } = i18n;
+
 // main.tsx
 // Activate the stored or browser locale before the first render.
 import { createRoot } from "react-dom/client";
@@ -179,13 +193,17 @@ export const { IntlProvider, useErrorClient } = defineI18n({
   messages: { errors },
   errors: bindErrors(apiErrors),
 });
+
 // ProblemBanner.tsx
 import { useMemo } from "react";
 import { useErrorClient } from "./errors-i18n";
 
 export function ProblemBanner({ body }: { readonly body: unknown }) {
   const errors = useErrorClient();
-  const { message } = useMemo(() => errors.present(errors.from(body)), [errors, body]);
+  const { message } = useMemo(
+    () => errors.present(errors.from(body)),
+    [errors, body],
+  );
   return <p role="alert">{message}</p>;
 }
 ```
@@ -200,7 +218,9 @@ import { createStart } from "@tanstack/react-start";
 import { localeMiddleware } from "typedintl/providers/tanstack-start";
 import { i18n } from "./i18n";
 
-export const startInstance = createStart(() => ({ requestMiddleware: [localeMiddleware(i18n)] }));
+export const startInstance = createStart(() => ({
+  requestMiddleware: [localeMiddleware(i18n)],
+}));
 ```
 
 | Option   | Default    | Description                                      |
@@ -226,7 +246,8 @@ import { createReactIntl } from "typedintl/providers/react";
 
 const en = { title: "Hello" } as const;
 export const intl = createIntl({ defaultLocale: "en", locales: { en } });
-export const { IntlProvider, useTranslations, useLocale, T } = createReactIntl(intl);
+export const { IntlProvider, useTranslations, useLocale, T } =
+  createReactIntl(intl);
 ```
 
 ## Also exported

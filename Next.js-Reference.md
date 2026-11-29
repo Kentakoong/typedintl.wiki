@@ -107,9 +107,16 @@ export const { getTranslations, setRequestLocale } = createNextIntl({
   locales: { en, de },
 });
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
   const { locale } = await params;
-  const t = await getTranslations({ locale: locale === "de" ? "de" : "en", namespace: "home" });
+  const t = await getTranslations({
+    locale: locale === "de" ? "de" : "en",
+    namespace: "home",
+  });
   return { title: t("title") };
 }
 

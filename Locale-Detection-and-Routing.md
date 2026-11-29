@@ -14,12 +14,16 @@ Neither depends on React or Next.js. They work in Node 22.12+, Bun, Deno, Cloudf
 ```ts
 import { detectLocale, detectLocaleDetails } from "typedintl/server";
 
-const config = { locales: ["en", "fr", "zh-Hant"], defaultLocale: "en" } as const;
+const config = {
+  locales: ["en", "fr", "zh-Hant"],
+  defaultLocale: "en",
+} as const;
 
 export function pick(request: Request) {
   const locale = detectLocale(request, config); // "en" | "fr" | "zh-Hant"
   const { source } = detectLocaleDetails(request, config);
-  return { locale, source }; // source: "preferred" | "path" | "cookie" | "accept-language" | "default"
+  // source: "preferred" | "path" | "cookie" | "accept-language" | "default"
+  return { locale, source };
 }
 ```
 
@@ -69,7 +73,8 @@ createVaryHeader({ existing: "Origin", extra: ["X-Region"] }); // "Origin, Accep
 createVaryHeader({ existing: "*" }); // "*"
 
 export function withVary(response: Response): Response {
-  applyVaryHeader(response.headers); // merges with an existing Vary header, deduplicated case-insensitively
+  // merges with an existing Vary header, deduplicated case-insensitively
+  applyVaryHeader(response.headers);
   return response;
 }
 ```
@@ -195,7 +200,10 @@ const routes = defineLocalizedRoutes({
   locales: ["en", "de"],
   defaultLocale: "en",
   prefixMode: "as-needed",
-  pathnames: { "/about": { de: "/ueber-uns" }, "/users/[id]": { de: "/nutzer/[id]" } },
+  pathnames: {
+    "/about": { de: "/ueber-uns" },
+    "/users/[id]": { de: "/nutzer/[id]" },
+  },
 });
 
 routes.withLocale("/users/[id]", "de", { id: "42" }); // "/de/nutzer/42"

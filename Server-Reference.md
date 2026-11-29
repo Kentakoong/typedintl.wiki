@@ -52,7 +52,9 @@ const config = { locales: ["en", "fr"], defaultLocale: "en" } as const;
 
 detectLocaleDetails(new Request("https://example.com/fr/about"), config); // { locale: "fr", source: "path" }
 detectLocaleDetails(
-  new Request("https://example.com/", { headers: { "accept-language": "fr;q=0.8, en;q=0.5" } }),
+  new Request("https://example.com/", {
+    headers: { "accept-language": "fr;q=0.8, en;q=0.5" },
+  }),
   config,
 );
 // { locale: "fr", source: "accept-language" }
@@ -143,7 +145,10 @@ Only persist a cookie for an explicit choice in an app that lets users switch; o
 
 ```typescript
 function createVaryHeader(options?: VaryHeaderOptions): string;
-function applyVaryHeader(headers: Headers, options?: VaryHeaderOptions): Headers;
+function applyVaryHeader(
+  headers: Headers,
+  options?: VaryHeaderOptions,
+): Headers;
 ```
 
 Build (or apply to a `Headers` object) a `Vary` value that tells shared caches the response depends on the locale inputs. Existing tokens are merged and de-duplicated case-insensitively; `*` wins over everything.

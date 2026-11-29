@@ -31,7 +31,8 @@ src/
 
 ## 1. Config and instance
 
-```ts title="typedintl.config.ts"
+```ts
+// typedintl.config.ts
 import { defineConfig } from "typedintl/config";
 
 // Read by the app (`defineI18n({ config })`) and by the CLI (`typedintl check`).
@@ -45,7 +46,8 @@ export default defineConfig({
 });
 ```
 
-```ts title="src/i18n/index.ts"
+```ts
+// src/i18n/index.ts
 import { defineI18n, glob, type LocaleOf } from "typedintl/providers/react";
 import { icuSyntax } from "typedintl/syntax/icu";
 import config from "../../typedintl.config";
@@ -59,13 +61,16 @@ export const i18n = defineI18n({
   syntax: icuSyntax,
   // Small catalogs: bundle every locale (`eager`), so the server render and hydration need no
   // async loading. For large ones, drop `eager` and preload the locale in a route loader.
-  load: glob(import.meta.glob(["./locales/*/*.ts", "!./locales/en/**"], { eager: true })),
+  load: glob(
+    import.meta.glob(["./locales/*/*.ts", "!./locales/en/**"], { eager: true }),
+  ),
 });
 export const { IntlProvider, useTranslations, useLocale } = i18n;
 export type Locale = LocaleOf<typeof i18n>;
 ```
 
-```ts title="src/i18n/locales/en/index.ts"
+```ts
+// src/i18n/locales/en/index.ts
 export { checkout } from "./checkout";
 export { common } from "./common";
 export { home } from "./home";
@@ -79,19 +84,23 @@ On the server one instance is shared by concurrent requests, but nothing mutates
 
 The request middleware runs for every server request (documents, server functions, server routes):
 
-```ts title="src/start.ts"
+```ts
+// src/start.ts
 import { createStart } from "@tanstack/react-start";
 import { localeMiddleware } from "typedintl/providers/tanstack-start";
 import { i18n } from "./i18n";
 
 // Runs for every server request: detects the locale (path, `locale` cookie, Accept-Language),
 // keeps it available through `getRequestLocale()` and adds the `Vary` header.
-export const startInstance = createStart(() => ({ requestMiddleware: [localeMiddleware(i18n)] }));
+export const startInstance = createStart(() => ({
+  requestMiddleware: [localeMiddleware(i18n)],
+}));
 ```
 
 A server function exposes the detected locale to routes:
 
-```ts title="src/server-fns.ts"
+```ts
+// src/server-fns.ts
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestLocale } from "typedintl/server";
 import { i18n } from "./i18n";
@@ -104,7 +113,8 @@ export const getDetectedLocale = createServerFn({ method: "GET" }).handler(
 
 `/` has no locale, so its route redirects to the detected one (`/de` for `Accept-Language: de` or a `locale=de` cookie):
 
-```tsx title="src/routes/index.tsx"
+```tsx
+// src/routes/index.tsx
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { getDetectedLocale } from "../server-fns";
 
@@ -119,7 +129,8 @@ export const Route = createFileRoute("/")({
 
 ## 4. The locale layout
 
-```tsx title="src/routes/$locale/route.tsx"
+```tsx
+// src/routes/$locale/route.tsx
 import { Outlet, createFileRoute, notFound } from "@tanstack/react-router";
 import { LocaleSwitcher } from "../../components/locale-switcher";
 import { Nav } from "../../components/nav";
@@ -153,7 +164,8 @@ function LocaleLayout() {
 - `beforeLoad` narrows `params.locale` with `i18n.isLocale` or throws `notFound()`, and puts `locale` in the route context for every child.
 - `<IntlProvider locale={locale}>` makes the server and the browser render the same text from the URL, so there is **no hydration mismatch**.
 
-```tsx title="src/routes/$locale/index.tsx"
+```tsx
+// src/routes/$locale/index.tsx
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { i18n, useTranslations } from "../../i18n";
@@ -165,7 +177,10 @@ export const Route = createFileRoute("/$locale/")({
     const locale = match.context.locale;
     const { t } = i18n.forLocale(locale);
     return {
-      meta: [{ title: t("home.title", { name: "Ada" }) }, ...seoHead(locale, "/").meta],
+      meta: [
+        { title: t("home.title", { name: "Ada" }) },
+        ...seoHead(locale, "/").meta,
+      ],
       links: seoHead(locale, "/").links,
     };
   },
@@ -200,7 +215,8 @@ function Home() {
 }
 ```
 
-```tsx title="src/routes/$locale/checkout.tsx"
+```tsx
+// src/routes/$locale/checkout.tsx
 import { createFileRoute } from "@tanstack/react-router";
 import { i18n, useTranslations } from "../../i18n";
 import { seoHead } from "../../i18n/seo";
@@ -210,7 +226,10 @@ export const Route = createFileRoute("/$locale/checkout")({
     const locale = match.context.locale;
     const { t } = i18n.forLocale(locale);
     const seo = seoHead(locale, "/checkout");
-    return { meta: [{ title: t("checkout.title") }, ...seo.meta], links: seo.links };
+    return {
+      meta: [{ title: t("checkout.title") }, ...seo.meta],
+      links: seo.links,
+    };
   },
   component: Checkout,
 });
@@ -239,7 +258,8 @@ function Checkout() {
 
 ## 5. Links and the locale switcher
 
-```tsx title="src/components/locale-switcher.tsx"
+```tsx
+// src/components/locale-switcher.tsx
 import { Link } from "@tanstack/react-router";
 import { i18n, useLocale, useTranslations } from "../i18n";
 
@@ -274,7 +294,8 @@ export function LocaleSwitcher() {
 
 ## 6. SEO and `<html>`
 
-```ts title="src/i18n/seo.ts"
+```ts
+// src/i18n/seo.ts
 import { defineLocalizedRoutes, getSeoMetadata } from "typedintl/seo";
 import { i18n, type Locale } from "./index";
 
@@ -313,8 +334,15 @@ export function seoHead(locale: Locale, pathname: "/" | "/checkout") {
 
 `head` runs with the loader data on the server and on the client, so the title is localized and the canonical and `hreflang` links are always present in the server HTML. The root route sets `<html lang dir>` with `getLocaleInfo`:
 
-```tsx title="src/routes/__root.tsx"
-import { HeadContent, Outlet, Scripts, createRootRoute, useParams } from "@tanstack/react-router";
+```tsx
+// src/routes/__root.tsx
+import {
+  HeadContent,
+  Outlet,
+  Scripts,
+  createRootRoute,
+  useParams,
+} from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { getLocaleInfo } from "typedintl/seo";
 import { i18n } from "../i18n";
@@ -335,7 +363,9 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: ReactNode }) {
   const { locale } = useParams({ strict: false });
-  const { lang, dir } = getLocaleInfo(i18n.isLocale(locale) ? locale : i18n.defaultLocale);
+  const { lang, dir } = getLocaleInfo(
+    i18n.isLocale(locale) ? locale : i18n.defaultLocale,
+  );
   return (
     <html lang={lang} dir={dir}>
       <head>
@@ -352,7 +382,9 @@ function RootDocument({ children }: { children: ReactNode }) {
 
 ## Checks and CI
 
-```json title="package.json (scripts)"
+**`package.json`** (scripts)
+
+```json
 {
   "typecheck": "tsc --noEmit",
   "i18n:check": "typedintl check",

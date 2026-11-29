@@ -19,7 +19,12 @@ The default. `{name}` is replaced by a string or number param; each `<tag>...</t
 ICU MessageFormat 1.0 backed by `@formatjs/icu-messageformat-parser` and the platform's `Intl`.
 
 ```ts
-import { createICUSyntax, icuSyntax, parseICU, ICUSyntaxError } from "typedintl/syntax/icu";
+import {
+  createICUSyntax,
+  icuSyntax,
+  parseICU,
+  ICUSyntaxError,
+} from "typedintl/syntax/icu";
 ```
 
 ### `icuSyntax` and `createICUSyntax(options?)`
@@ -40,7 +45,9 @@ const en = { total: "Total {amount, number, eur}" } as const;
 const intl = createIntl({
   defaultLocale: "en",
   locales: { en },
-  syntax: createICUSyntax({ styles: { number: { eur: { style: "currency", currency: "EUR" } } } }),
+  syntax: createICUSyntax({
+    styles: { number: { eur: { style: "currency", currency: "EUR" } } },
+  }),
 });
 
 intl.t("total", { amount: 5 }); // "Total €5.00"
@@ -63,7 +70,9 @@ Parse a template to the intermediate representation the evaluator runs, plus the
 ## `typedintl/syntax/icu/runtime`
 
 ```typescript
-function createICURuntimeSyntax(options: ICURuntimeSyntaxOptions): SyntaxAdapter<"icu">;
+function createICURuntimeSyntax(
+  options: ICURuntimeSyntaxOptions,
+): SyntaxAdapter<"icu">;
 ```
 
 Formats templates precompiled by `typedintl compile`, without bundling the ICU parser. It has the same id (`"icu"`) and parameter types as `icuSyntax`. Throws at creation when `compiled.version` does not match the runtime; re-run `typedintl compile`.
@@ -143,8 +152,15 @@ function i18nextSyntax(): SyntaxAdapter<"i18next">;
 import { createIntl } from "typedintl";
 import { i18nextSyntax } from "typedintl/syntax/i18next";
 
-const en = { item_one: "{{count}} item", item_other: "{{count}} items" } as const;
-const intl = createIntl({ defaultLocale: "en", locales: { en }, syntax: i18nextSyntax() });
+const en = {
+  item_one: "{{count}} item",
+  item_other: "{{count}} items",
+} as const;
+const intl = createIntl({
+  defaultLocale: "en",
+  locales: { en },
+  syntax: i18nextSyntax(),
+});
 
 intl.t("item", { count: 1 }); // "1 item"
 intl.t("item", { count: 2 }); // "2 items"

@@ -87,9 +87,12 @@ export const i18n = defineI18n({
   locales: ["en", "de"],
   messages: { errors },
   syntax: icuSyntax,
-  errors: bindErrors(apiErrors), // a missing or mismatched message is a compile error here
+  // a missing or mismatched message is a compile error here
+  errors: bindErrors(apiErrors),
 });
-const problem = i18n.errors.from(await fetch("/api/cart").then((response) => response.json()));
+const problem = i18n.errors.from(
+  await fetch("/api/cart").then((response) => response.json()),
+);
 i18n.forLocale("de").errors.message(problem); // the same problem in German
 ```
 
@@ -118,7 +121,11 @@ Wraps an `import.meta.glob(...)` result (lazy or `{ eager: true }`) for the `loa
 ```typescript
 function createIntl<TLocales, TDefaultLocale, TSyntax>(
   options: CreateIntlOptions<TLocales, TDefaultLocale, TSyntax>,
-): IntlInstance<TLocales[TDefaultLocale], keyof TLocales & string, TSyntax["id"]>;
+): IntlInstance<
+  TLocales[TDefaultLocale],
+  keyof TLocales & string,
+  TSyntax["id"]
+>;
 ```
 
 The catalog of `defaultLocale` types `t()`. Every instance owns its state (locale, loaded catalogs, caches), so create one per request on a server and one per app in a browser.
@@ -150,7 +157,10 @@ The catalog of `defaultLocale` types `t()`. Every instance owns its state (local
 import { createIntl, type LocaleShape } from "typedintl";
 
 const en = { greeting: "Hello {name}", nav: { home: "Home" } } as const;
-const fr: LocaleShape<typeof en> = { greeting: "Bonjour {name}", nav: { home: "Accueil" } };
+const fr: LocaleShape<typeof en> = {
+  greeting: "Bonjour {name}",
+  nav: { home: "Accueil" },
+};
 
 const intl = createIntl({
   defaultLocale: "en",
@@ -237,11 +247,13 @@ See [Testing](Testing).
 ## `msg`
 
 ```typescript
-function msg<TKey extends string>(key: TKey): MessageDescriptor<TKey, undefined>;
-function msg<TKey extends string, const TParams extends Record<string, unknown>>(
+function msg<TKey extends string>(
   key: TKey,
-  params: TParams,
-): MessageDescriptor<TKey, TParams>;
+): MessageDescriptor<TKey, undefined>;
+function msg<
+  TKey extends string,
+  const TParams extends Record<string, unknown>,
+>(key: TKey, params: TParams): MessageDescriptor<TKey, TParams>;
 function msg<TCatalog extends object, TSyntaxId extends string = "simple">(
   ...args: [selector, ...params]
 ): MessageDescriptor<LeafPaths<TCatalog>, never>;

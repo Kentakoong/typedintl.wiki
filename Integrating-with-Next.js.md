@@ -33,7 +33,8 @@ scripts/assert-no-icu-parser.mjs
 
 The default locale is the source of truth. Other locales are annotated with `LocaleShape<typeof en>`, so a missing or extra key is a compile error. Nesting is free up to 8 levels (`checkout.payment.card.errors.expired` is 5 deep).
 
-```ts title="src/i18n/locales/en/checkout.ts"
+```ts
+// src/i18n/locales/en/checkout.ts
 // Nested keys stay readable up to the type-level depth limit of 8 segments:
 // `checkout.payment.card.errors.expired` is 5 deep.
 export const checkout = {
@@ -49,14 +50,16 @@ export const checkout = {
       submit: "Pay now",
       errors: {
         required: "Enter your card number.",
-        expired: "This card expired {days, plural, one {# day} other {# days}} ago.",
+        expired:
+          "This card expired {days, plural, one {# day} other {# days}} ago.",
       },
     },
   },
 } as const;
 ```
 
-```ts title="src/i18n/locales/de/checkout.ts"
+```ts
+// src/i18n/locales/de/checkout.ts
 import type { LocaleShape } from "typedintl";
 import type { checkout as enCheckout } from "../en/checkout";
 
@@ -73,7 +76,8 @@ export const checkout: LocaleShape<typeof enCheckout> = {
       submit: "Jetzt bezahlen",
       errors: {
         required: "Gib deine Kartennummer ein.",
-        expired: "Diese Karte ist vor {days, plural, one {# Tag} other {# Tagen}} abgelaufen.",
+        expired:
+          "Diese Karte ist vor {days, plural, one {# Tag} other {# Tagen}} abgelaufen.",
       },
     },
   },
@@ -82,7 +86,8 @@ export const checkout: LocaleShape<typeof enCheckout> = {
 
 Each locale folder has a barrel that re-exports its namespaces:
 
-```ts title="src/i18n/locales/en/index.ts"
+```ts
+// src/i18n/locales/en/index.ts
 export { checkout } from "./checkout";
 export { common } from "./common";
 export { home } from "./home";
@@ -91,7 +96,8 @@ export { product } from "./product";
 
 ## 2. Create the instance once
 
-```ts title="src/i18n/index.ts"
+```ts
+// src/i18n/index.ts
 import NextLink from "next/link";
 import { defineI18n, type LocaleOf } from "typedintl";
 import { createNextIntl } from "typedintl/providers/next";
@@ -101,7 +107,12 @@ import * as de from "./locales/de";
 import * as en from "./locales/en";
 
 // Locales, catalogs and syntax, shared with the CLI through `typedintl.config.ts`.
-export const i18n = defineI18n({ config, messages: en, load: { de }, syntax: icuSyntax });
+export const i18n = defineI18n({
+  config,
+  messages: en,
+  load: { de },
+  syntax: icuSyntax,
+});
 
 /**
  * The single place that creates the Next.js integration. The same module is imported by Server
@@ -134,7 +145,8 @@ export const {
 
 export type Locale = LocaleOf<typeof i18n>;
 
-export const SITE_ORIGIN = process.env["NEXT_PUBLIC_SITE_ORIGIN"] ?? "http://localhost:3000";
+export const SITE_ORIGIN =
+  process.env["NEXT_PUBLIC_SITE_ORIGIN"] ?? "http://localhost:3000";
 ```
 
 `defineI18n` takes the locales and the syntax from `typedintl.config.ts` (the file the CLI reads) and types every key from the `en` barrel; `load: { de }` is checked against it. `createNextIntl(i18n, options)` reuses its catalogs, loaders and syntax and adds the routing: `prefixMode`, `pathnames` (or a prebuilt `routes`), `navigation` and, on the server, `getRootParamLocale` / `resolveLocale`. Turbopack has no `import.meta.glob`, so locales are a map here; `load: { de: () => import("./locales/de") }` loads one lazily. The config form, `createNextIntl({ defaultLocale, locales: { en, de }, syntax, ... })`, works too.
@@ -147,7 +159,8 @@ Both Server and Client Components import this module. The package resolves `type
 
 ## 3. Detect the locale in the proxy
 
-```ts title="src/proxy.ts"
+```ts
+// src/proxy.ts
 import { createProxy } from "typedintl/next";
 import { i18n, routes } from "./i18n";
 
@@ -173,7 +186,8 @@ The detection order is the first path segment, then the `locale` cookie, then `A
 
 ## 4. Layout and provider
 
-```tsx title="src/app/[locale]/layout.tsx"
+```tsx
+// src/app/[locale]/layout.tsx
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { getLocaleInfo } from "typedintl/seo";
@@ -228,7 +242,8 @@ export default async function LocaleLayout({
 }
 ```
 
-```tsx title="src/app/[locale]/providers.tsx"
+```tsx
+// src/app/[locale]/providers.tsx
 "use client";
 
 import type { ReactNode } from "react";
@@ -239,7 +254,13 @@ import { IntlProvider, type Locale } from "../../i18n";
  * from this thin client wrapper. `locale` comes from the URL, so server and client agree and
  * hydration produces the same text.
  */
-export function Providers({ locale, children }: { locale: Locale; children: ReactNode }) {
+export function Providers({
+  locale,
+  children,
+}: {
+  locale: Locale;
+  children: ReactNode;
+}) {
   return <IntlProvider locale={locale}>{children}</IntlProvider>;
 }
 ```
@@ -248,32 +269,52 @@ export function Providers({ locale, children }: { locale: Locale; children: Reac
 
 ## 5. Server Components and rich text
 
-```tsx title="src/app/[locale]/page.tsx"
+```tsx
+// src/app/[locale]/page.tsx
 import type { Metadata } from "next";
 import { getSeoMetadata } from "typedintl/seo";
 import { Inbox } from "../../components/inbox";
-import { SITE_ORIGIN, getLocale, getTranslations, routes, setRequestLocale } from "../../i18n";
+import {
+  SITE_ORIGIN,
+  getLocale,
+  getTranslations,
+  routes,
+  setRequestLocale,
+} from "../../i18n";
 
 type Props = { params: Promise<{ locale: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale: raw } = await params;
-  const locale = routes.locales.find((candidate) => candidate === raw) ?? routes.defaultLocale;
+  const locale =
+    routes.locales.find((candidate) => candidate === raw) ??
+    routes.defaultLocale;
   setRequestLocale(locale);
   const t = await getTranslations("home");
-  const seo = getSeoMetadata({ origin: SITE_ORIGIN, locale, pathname: "/", routes });
+  const seo = getSeoMetadata({
+    origin: SITE_ORIGIN,
+    locale,
+    pathname: "/",
+    routes,
+  });
   return {
     title: t("title", { name: "Ada" }),
     description: t("subtitle"),
     // canonical + hreflang (`alternates.languages`, including `x-default`).
     alternates: { canonical: seo.canonical, languages: seo.languages },
-    openGraph: { locale: seo.openGraph.locale, alternateLocale: seo.openGraph.alternateLocale },
+    openGraph: {
+      locale: seo.openGraph.locale,
+      alternateLocale: seo.openGraph.alternateLocale,
+    },
   };
 }
 
 export default async function HomePage({ params }: Props) {
   const { locale: raw } = await params;
-  setRequestLocale(routes.locales.find((candidate) => candidate === raw) ?? routes.defaultLocale);
+  setRequestLocale(
+    routes.locales.find((candidate) => candidate === raw) ??
+      routes.defaultLocale,
+  );
   const t = await getTranslations("home");
   const locale = await getLocale();
   return (
@@ -300,7 +341,8 @@ export default async function HomePage({ params }: Props) {
 
 ## 6. Client Components
 
-```tsx title="src/components/inbox.tsx"
+```tsx
+// src/components/inbox.tsx
 "use client";
 
 import { useState } from "react";
@@ -324,10 +366,17 @@ export function Inbox() {
 }
 ```
 
-```tsx title="src/components/locale-switcher.tsx"
+```tsx
+// src/components/locale-switcher.tsx
 "use client";
 
-import { Link, routes, useLocale, useLocalizedPathname, useTranslations } from "../i18n";
+import {
+  Link,
+  routes,
+  useLocale,
+  useLocalizedPathname,
+  useTranslations,
+} from "../i18n";
 
 /**
  * `usePathname()` returns the pathname without the locale prefix, and `Link` localizes it again
@@ -361,10 +410,16 @@ export function LocaleSwitcher() {
 
 `getSeoMetadata` returns the canonical URL, the `hreflang` alternates (with `x-default`) and the OpenGraph locales for a typed route. Map them to Next's `alternates` in `generateMetadata`:
 
-```tsx title="src/app/[locale]/products/[id]/page.tsx"
+```tsx
+// src/app/[locale]/products/[id]/page.tsx
 import type { Metadata } from "next";
 import { getSeoMetadata } from "typedintl/seo";
-import { SITE_ORIGIN, getTranslations, routes, setRequestLocale } from "../../../../i18n";
+import {
+  SITE_ORIGIN,
+  getTranslations,
+  routes,
+  setRequestLocale,
+} from "../../../../i18n";
 
 type Props = { params: Promise<{ locale: string; id: string }> };
 
@@ -411,7 +466,8 @@ Set `NEXT_PUBLIC_SITE_ORIGIN` to your production origin. Use `routes` with `getS
 
 ## 8. Route handlers
 
-```ts title="src/app/api/greet/route.ts"
+```ts
+// src/app/api/greet/route.ts
 import { detectLocale, runWithLocale } from "typedintl/server";
 import { getTranslations, routes } from "../../../i18n";
 
@@ -442,7 +498,8 @@ The example puts the locale in the URL (`/de/kasse`). If you would rather keep o
 
 The proxy detects the locale (cookie, then `Accept-Language`, then the default) and hands it to the server through a request header. The shared instance reads that header, so keep `next/headers` behind a dynamic `import()`: a static import, or `typedintl/server`, would drag server-only code into the client bundle.
 
-```ts title="src/i18n/index.no-prefix.ts"
+```ts
+// src/i18n/index.no-prefix.ts
 import NextLink from "next/link";
 import { defineI18n, type LocaleOf } from "typedintl";
 import { createNextIntl } from "typedintl/providers/next";
@@ -451,25 +508,34 @@ import config from "../../typedintl.config";
 import * as de from "./locales/de";
 import * as en from "./locales/en";
 
-export const i18n = defineI18n({ config, messages: en, load: { de }, syntax: icuSyntax });
+export const i18n = defineI18n({
+  config,
+  messages: en,
+  load: { de },
+  syntax: icuSyntax,
+});
 
-export const { getTranslations, getLocale, IntlProvider, useLocale, useRouter } = createNextIntl(
-  i18n,
-  {
-    prefixMode: "never",
-    navigation: { Link: NextLink },
-    // Server only (ignored by the client entry). Unsupported values fall back to `defaultLocale`.
-    resolveLocale: async () => {
-      const { headers } = await import("next/headers");
-      return (await headers()).get("x-locale") ?? undefined;
-    },
+export const {
+  getTranslations,
+  getLocale,
+  IntlProvider,
+  useLocale,
+  useRouter,
+} = createNextIntl(i18n, {
+  prefixMode: "never",
+  navigation: { Link: NextLink },
+  // Server only (ignored by the client entry). Unsupported values fall back to `defaultLocale`.
+  resolveLocale: async () => {
+    const { headers } = await import("next/headers");
+    return (await headers()).get("x-locale") ?? undefined;
   },
-);
+});
 
 export type Locale = LocaleOf<typeof i18n>;
 ```
 
-```ts title="src/proxy.no-prefix.ts"
+```ts
+// src/proxy.no-prefix.ts
 import { NextResponse, type NextRequest } from "next/server";
 import { applyVaryHeader, detectLocale } from "typedintl/server";
 
@@ -491,13 +557,18 @@ export const config = { matcher: ["/((?!api|_next|.*\\..*).*)"] };
 
 The root layout reads the locale and passes it to the client provider, so the server and the client render the same text:
 
-```tsx title="src/app/layout.no-prefix.tsx"
+```tsx
+// src/app/layout.no-prefix.tsx
 import type { ReactNode } from "react";
 import { getLocaleInfo } from "typedintl/seo";
 import { Providers } from "../components/providers.no-prefix";
 import { getLocale } from "../i18n/index.no-prefix";
 
-export default async function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
   const locale = await getLocale();
   const { lang, dir } = getLocaleInfo(locale);
   return (
@@ -510,20 +581,28 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 }
 ```
 
-```tsx title="src/components/providers.no-prefix.tsx"
+```tsx
+// src/components/providers.no-prefix.tsx
 "use client";
 
 import type { ReactNode } from "react";
 import { IntlProvider, type Locale } from "../i18n/index.no-prefix";
 
-export function Providers({ locale, children }: { locale: Locale; children: ReactNode }) {
+export function Providers({
+  locale,
+  children,
+}: {
+  locale: Locale;
+  children: ReactNode;
+}) {
   return <IntlProvider locale={locale}>{children}</IntlProvider>;
 }
 ```
 
 A locale switcher writes the cookie, switches the client instance and refreshes the server tree:
 
-```tsx title="src/components/locale-select.no-prefix.tsx"
+```tsx
+// src/components/locale-select.no-prefix.tsx
 "use client";
 
 import { useLocale, useRouter, type Locale } from "../i18n/index.no-prefix";
@@ -552,7 +631,8 @@ Trade-offs: reading `headers()` makes every page dynamic (no static rendering an
 
 ## Precompiled ICU: `withTypedintl`
 
-```ts title="next.config.ts"
+```ts
+// next.config.ts
 import { withTypedintl } from "@typedintl/cli/next";
 import type { NextConfig } from "next";
 
@@ -578,7 +658,8 @@ In this example that takes the ICU parser out of the client bundle, about 8 KB g
 
 ## Checks and CI
 
-```ts title="typedintl.config.ts"
+```ts
+// typedintl.config.ts
 import { defineConfig } from "typedintl/config";
 
 // Read by the app (`defineI18n({ config })` in src/i18n/index.ts) and by the CLI (`typedintl check`).
@@ -591,7 +672,9 @@ export default defineConfig({
 });
 ```
 
-```json title="package.json (scripts)"
+**`package.json`** (scripts)
+
+```json
 {
   "build": "next build --webpack && node scripts/assert-no-icu-parser.mjs && next build && node scripts/assert-no-icu-parser.mjs",
   "typecheck": "tsc --noEmit",
