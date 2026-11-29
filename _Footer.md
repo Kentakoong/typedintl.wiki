@@ -1,0 +1,1 @@
+[typedintl on GitHub](https://github.com/Kentakoong/typedintl) | [Issues](https://github.com/Kentakoong/typedintl/issues) | npm: [typedintl](https://www.npmjs.com/package/typedintl), [@typedintl/cli](https://www.npmjs.com/package/@typedintl/cli) | [MIT License](https://github.com/Kentakoong/typedintl/blob/main/LICENSE)
