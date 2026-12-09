@@ -129,7 +129,7 @@ export default async function Page() {
 }
 ```
 
-The server build loads each lazy locale's catalog once per process and shares it between requests; the per-request instances only pin the locale.
+The server build loads each lazy locale's catalog once per process and shares it between requests, together with the lazy locales of its fallback chain (a `de-AT` request also loads `de`, `fallbackLocale` and `defaultLocale` when they are lazy); the per-request instances only pin the locale.
 
 ### `getMessages`
 

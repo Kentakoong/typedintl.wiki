@@ -367,7 +367,7 @@ typedintl gen errors --lang go --registry errors.registry.json --out internal/ap
 
 ```bash
 typedintl contract pull [--from <src>] [--from-format <f>] [--out <file>] [--lock <file>] [--gen <lang>:<file>]
-typedintl contract check [--out <file>] [--lock <file>] [--against <src>] [--from-format <f>] [--format <format>]
+typedintl contract check [--out <file>] [--lock <file>] [--against <src>] [--from-format <f>] [--format <format>] [--path-prefix <dir>]
 typedintl contract diff <old> <new> [--from-format <f>] [--require-bump] [--format <format>]
 ```
 
