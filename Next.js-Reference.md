@@ -8,14 +8,15 @@ import { createNextIntl } from "typedintl/providers/next";
 
 `typedintl/providers/next` resolves to a **server build** under the `react-server` export condition (Server Components, `generateMetadata`, route handlers rendered by RSC) and to a **client build** everywhere else (Client Components, SSR of client components, the browser). Both builds export the same names and `createNextIntl` returns the same shape, so one shared `i18n.ts` works in both module graphs.
 
-| API                                                                               | Server build (Server Components)           | Client build                   |
-| --------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------ |
-| `getTranslations`, `getLocale`                                                    | real, async                                | real, uses the client instance |
-| `setRequestLocale`                                                                | pins the locale for the request            | switches the client instance   |
-| `Link`, `getPathname`, `routes`                                                   | real                                       | real                           |
-| `useTranslations`, `useLocale`, `useNow`, `useOnLocaleChange`, `T`, `IntlContext` | throw `[typedintl] <name> is a client API` | real                           |
-| `IntlProvider`                                                                    | passthrough `Fragment`                     | real provider                  |
-| `usePathname`, `useRouter`                                                        | throw (client only)                        | real                           |
+| API                                                                               | Server build (Server Components)           | Client build                                                    |
+| --------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------- |
+| `getTranslations`, `getLocale`                                                    | real, async                                | real, uses the client instance                                  |
+| `getMessages`                                                                     | real, async                                | rejects (a server API)                                          |
+| `setRequestLocale`                                                                | pins the locale for the request            | switches the client instance in the browser; a no-op during SSR |
+| `Link`, `getPathname`, `routes`                                                   | real                                       | real                                                            |
+| `useTranslations`, `useLocale`, `useNow`, `useOnLocaleChange`, `T`, `IntlContext` | throw `[typedintl] <name> is a client API` | real                                                            |
+| `IntlProvider`                                                                    | passthrough `Fragment`                     | real provider                                                   |
+| `usePathname`, `useRouter`                                                        | throw (client only)                        | real                                                            |
 
 Render the client `IntlProvider` from a `"use client"` wrapper module; the server build of it is a passthrough.
 
@@ -33,7 +34,7 @@ function createNextIntl<TLocales, TDefaultLocale, TSyntax, TPathnames>(
 
 Aliases with the same implementation: `createNextClientIntl` and `createNextServerIntl` (both builds export both names).
 
-**From `defineI18n`** (recommended). Pass the result of [`defineI18n`](Core-Reference#definei18noptions) from `"typedintl"` or `"typedintl/providers/react"`: its catalogs, `load`, syntax, fallbacks, `onMissing` and `errors` binding are reused, so `typedintl.config.ts` stays the one source of locales. `options` takes the routing options from the table below (`prefixMode`, `pathnames`, `routes`, `navigation`, `getRootParamLocale`, `resolveLocale`).
+**From `defineI18n`** (recommended). Pass the result of [`defineI18n`](Core-Reference#definei18noptions) from `"typedintl"` or `"typedintl/providers/react"`: its catalogs, `load`, syntax, fallbacks, `onMissing`, `timeZone` and `errors` binding are reused, so `typedintl.config.ts` stays the one source of locales. `options` takes the routing options from the table below (`prefixMode`, `pathnames`, `routes`, `navigation`, `getRootParamLocale`, `resolveLocale`) and `timeZone`, which overrides the one of `defineI18n`.
 
 ```ts
 import NextLink from "next/link";
@@ -58,33 +59,34 @@ export const { getTranslations, Link, routes } = createNextIntl(i18n, {
 
 **From a config.** The same options in one object, with the catalogs inline:
 
-`NextIntlConfig` takes the [`createIntl` options](Core-Reference#createintloptions) except `locale` (`defaultLocale`, `locales`, `syntax`, `load`, `fallbackLocale`, `onMissing`, `missing`) plus:
+`NextIntlConfig` takes the [`createIntl` options](Core-Reference#createintloptions) except `locale` (`defaultLocale`, `locales`, `syntax`, `load`, `fallbackLocale`, `onMissing`, `missing`, `timeZone`) plus:
 
-| Option               | Type                                                        | Default       | Description                                                                                                                                                                                |
-| -------------------- | ----------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `prefixMode`         | `"as-needed" \| "always" \| "never"`                        | `"as-needed"` | URL prefix strategy of the generated route table (see [`defineLocalizedRoutes`](SEO-Reference#definelocalizedroutesconfig)).                                                                      |
-| `pathnames`          | `Record<string, string \| Record<locale, string>>`          | none          | Localized pathnames of the generated route table. With them, `Link`, `getPathname` and `getSeoMetadata` only accept these keys.                                                            |
-| `routes`             | `LocalizedRoutes`                                           | generated     | A prebuilt route table; when given, `prefixMode` and `pathnames` are not used.                                                                                                             |
-| `navigation`         | `NextNavigationAdapter`                                     | none          | Next.js primitives: `Link` (pass `next/link`; defaults to a plain `<a>`), `usePathname`, `useRouter` (default to `next/navigation` in the client build), `getLocale` and `onLocaleChange`. |
-| `getRootParamLocale` | `() => string \| undefined \| Promise<string \| undefined>` | none          | **Server only.** Read the locale from Next 15+ root params when `setRequestLocale()` was not called: `() => import("next/root-params").then((p) => p.locale())`. Keeps Next 14 working.    |
-| `resolveLocale`      | `() => string \| undefined \| Promise<string \| undefined>` | none          | **Server only.** Last-resort resolver (headers or cookies), consulted after `getRootParamLocale`. Unsupported values fall back to `defaultLocale`.                                         |
+| Option               | Type                                                        | Default       | Description                                                                                                                                                                                                                                                                                                           |
+| -------------------- | ----------------------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prefixMode`         | `"as-needed" \| "always" \| "never"`                        | `"as-needed"` | URL prefix strategy of the generated route table (see [`defineLocalizedRoutes`](SEO-Reference#definelocalizedroutesconfig)).                                                                                                                                                                                          |
+| `pathnames`          | `Record<string, string \| Record<locale, string>>`          | none          | Localized pathnames of the generated route table. With them, `Link`, `getPathname` and `getSeoMetadata` only accept these keys.                                                                                                                                                                                       |
+| `routes`             | `LocalizedRoutes`                                           | generated     | A prebuilt route table; when given, `prefixMode` and `pathnames` are not used.                                                                                                                                                                                                                                        |
+| `navigation`         | `NextNavigationAdapter`                                     | none          | Next.js primitives: `Link` (pass `next/link`; defaults to a plain `<a>`), `usePathname`, `useRouter` (default to `next/navigation` in the client build), `getLocale` and `onLocaleChange`. Your `getLocale` replaces the built-in one (the client instance's locale, or the request locale) for links and the router. |
+| `getRootParamLocale` | `() => string \| undefined \| Promise<string \| undefined>` | none          | **Server only.** Read the locale from Next 15+ root params when `setRequestLocale()` was not called: `() => import("next/root-params").then((p) => p.locale())`. Keeps Next 14 working.                                                                                                                               |
+| `resolveLocale`      | `() => string \| undefined \| Promise<string \| undefined>` | none          | **Server only.** Last-resort resolver (headers or cookies), consulted after `getRootParamLocale`. Unsupported values fall back to `defaultLocale`.                                                                                                                                                                    |
 
 **Server locale resolution** for `getLocale()` and `getTranslations()`: `setRequestLocale()`, then an enclosing `runWithLocale()` scope, then `getRootParamLocale()`, then `resolveLocale()`, then `defaultLocale`.
 
 ### The returned instance
 
-| Member                                            | Description                                                                                                                                                                                                                                                                                     |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getTranslations(...)`                            | Async translations for Server Components, `generateMetadata` and `"use cache"` functions (see [below](#gettranslations)).                                                                                                                                                                       |
-| `getLocale()`                                     | `() => Promise<TLocale>`: the request locale (server) or the client instance's locale (client).                                                                                                                                                                                                 |
-| `setRequestLocale(locale)`                        | Server: pin the locale for the current request so `getTranslations()` needs no `params`; throws outside a Server Component request scope and for a conflicting `runWithLocale()` scope (use `runWithLocale` in route handlers and Server Actions). Client: switch the client instance's locale. |
-| `IntlProvider`                                    | Client: `<IntlProvider>` bound to the client instance (props `intl?`, `locale?`, `now?`, `children`). Server: a passthrough.                                                                                                                                                                    |
-| `useTranslations(namespace?, promise?)`           | Client-only typed hook (see [React](React-Reference#usetranslations)).                                                                                                                                                                                                                                 |
-| `useLocale()`                                     | Client-only `[locale, setLocale]`.                                                                                                                                                                                                                                                              |
-| `routes`                                          | The bound route table (`withLocale`, `withoutLocale`, `match`, `getAvailableLocales`, `locales`, ...). See [`typedintl/seo`](SEO-Reference#localizedroutes).                                                                                                                                           |
-| `Link`, `usePathname`, `useRouter`, `getPathname` | The [localized navigation](#localized-navigation).                                                                                                                                                                                                                                              |
-| `getErrorClient({ locale? })`                     | Only when the `defineI18n` result has `errors: bindErrors(registry)`. Resolves to an [error client](Errors-Reference) in the request locale (server) or the client instance's locale (client), or in `locale`, its catalog loaded. Use it in Server Components, route handlers and Server Actions.     |
-| `useErrorClient()`                                | Only with an `errors` binding. Client-only: the error client of the nearest `IntlProvider`'s locale, recreated when the locale changes (throws on the server).                                                                                                                                  |
+| Member                                            | Description                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getTranslations(...)`                            | Async translations for Server Components, `generateMetadata` and `"use cache"` functions (see [below](#gettranslations)).                                                                                                                                                                                                                                                                                                                               |
+| `getLocale()`                                     | `() => Promise<TLocale>`: the request locale (server) or the client instance's locale (client).                                                                                                                                                                                                                                                                                                                                                         |
+| `getMessages({ locale?, namespaces? })`           | Server: the request locale's (or `locale`'s) messages for `<IntlProvider messages>` (see [below](#getmessages)). Client: rejects.                                                                                                                                                                                                                                                                                                                       |
+| `setRequestLocale(locale)`                        | Server: pin the locale for the current request so `getTranslations()` needs no `params`; throws outside a Server Component request scope and for a conflicting `runWithLocale()` scope (use `runWithLocale` in route handlers and Server Actions). Client: switch the client instance's locale in the browser; during server rendering it is a no-op (the client instance is shared between requests there; use `<IntlProvider locale>` or `messages`). |
+| `IntlProvider`                                    | Client: `<IntlProvider>` bound to the client instance (props `intl?`, `locale?`, `messages?`, `now?`, `children`; `locale` defaults to the locale of `messages`). Server: a passthrough.                                                                                                                                                                                                                                                                |
+| `useTranslations(namespace?, promise?)`           | Client-only typed hook (see [React](React-Reference#usetranslations)).                                                                                                                                                                                                                                                                                                                                                                                  |
+| `useLocale()`                                     | Client-only `[locale, setLocale]`.                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `routes`                                          | The bound route table (`withLocale`, `withoutLocale`, `match`, `getAvailableLocales`, `locales`, ...). See [`typedintl/seo`](SEO-Reference#localizedroutes).                                                                                                                                                                                                                                                                                            |
+| `Link`, `usePathname`, `useRouter`, `getPathname` | The [localized navigation](#localized-navigation).                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `getErrorClient({ locale? })`                     | Only when the `defineI18n` result has `errors: bindErrors(registry)`. Resolves to an [error client](Errors-Reference) in the request locale (server) or the client instance's locale (client), or in `locale`, its catalog loaded. Use it in Server Components, route handlers and Server Actions.                                                                                                                                                      |
+| `useErrorClient()`                                | Only with an `errors` binding. Client-only: the error client of the nearest `IntlProvider`'s locale, recreated when the locale changes (throws on the server).                                                                                                                                                                                                                                                                                          |
 
 ### `getTranslations`
 
@@ -127,6 +129,71 @@ export default async function Page() {
 }
 ```
 
+The server build loads each lazy locale's catalog once per process and shares it between requests; the per-request instances only pin the locale.
+
+### `getMessages`
+
+```typescript
+getMessages(options?: { locale?, namespaces? }): Promise<ClientMessages<TLocale>>;
+```
+
+Client Components translate with the client instance, which only bundles the catalogs in `locales`. For a locale that `load` fetches on demand, the server hands the client its messages instead: call `getMessages()` in a Server Component (usually the `[locale]` layout) and pass the result to the client `<IntlProvider messages>`. The subtree then renders in that locale on the server and in the browser with an instance of its own, so concurrent requests never share it, and hydration matches.
+
+- `locale` defaults to the request locale; an unsupported one throws like `getTranslations`.
+- `namespaces` limits the messages to those top-level (or dotted) scopes, so a page ships only what its Client Components use. Without it the whole catalog is sent.
+- For a locale bundled in `locales` the catalog is empty (the client has it already), and `IntlProvider` ignores it.
+- With ICU and the build plugin, the precompiled messages travel in `messages.icu`, so the client still formats them without the ICU parser.
+
+`ClientMessages` (`{ locale, catalog, icu? }`) is plain data, safe to pass from a Server Component to a Client Component.
+
+```tsx
+// i18n.ts
+import { defineI18n } from "typedintl";
+import { createNextIntl } from "typedintl/providers/next";
+
+const en = { common: { hi: "Hi" }, checkout: { pay: "Pay" } } as const;
+
+export const i18n = defineI18n({
+  config: { locales: ["en", "de"] },
+  messages: en,
+  load: { de: () => import("./de") }, // not in the client bundle
+});
+export const { getMessages, IntlProvider } = createNextIntl(i18n);
+// de.ts
+export const common = { hi: "Hallo" };
+export const checkout = { pay: "Bezahlen" };
+// app/[locale]/providers.tsx
+("use client");
+import type { ReactNode } from "react";
+import type { ClientMessages } from "typedintl/providers/next";
+import { IntlProvider } from "../../i18n";
+
+export function Providers(props: {
+  messages: ClientMessages<"en" | "de">;
+  children: ReactNode;
+}) {
+  return (
+    <IntlProvider messages={props.messages}>{props.children}</IntlProvider>
+  );
+}
+// app/[locale]/layout.tsx
+import type { ReactNode } from "react";
+import { getMessages } from "../../i18n";
+import { Providers } from "./providers";
+
+export default async function Layout({ children }: { children: ReactNode }) {
+  return (
+    <html>
+      <body>
+        <Providers messages={await getMessages({ namespaces: ["common"] })}>
+          {children}
+        </Providers>
+      </body>
+    </html>
+  );
+}
+```
+
 ## Localized navigation
 
 `createNextIntl` builds these from `routes`; `createLocalizedNavigation(routesOrConfig, adapter?)` creates the same helpers directly from a `defineLocalizedRoutes` result (or its config) when you do not need the rest. The standalone `Link` export localizes without a route table.
@@ -138,7 +205,7 @@ Renders `adapter.Link` (usually `next/link`) with a localized `href`. All other 
 | Prop                                       | Type                     | Default                                        | Description                                                                                                                                                                                                                       |
 | ------------------------------------------ | ------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `href`                                     | `string`                 | required                                       | An internal pathname (a route key such as `"/users/[id]"`) to localize, or an external, hash or query href passed through unchanged. Schemes other than http(s), mailto and tel (such as `javascript:`) render without an `href`. |
-| `locale`                                   | `TLocale`                | the active (client) or request (server) locale | Target locale.                                                                                                                                                                                                                    |
+| `locale`                                   | `TLocale`                | the active (client) or request (server) locale | Target locale. In `"as-needed"` mode a link that switches to the default locale keeps its `/<locale>` prefix (`/en/about`), so the proxy records the switch in the cookie before redirecting to `/about`.                         |
 | `params`                                   | `Record<string, string>` | none                                           | Values for dynamic segments such as `[id]`.                                                                                                                                                                                       |
 | `routes`                                   | `LocalizedRouteHelpers`  | the bound table                                | Route table to localize with.                                                                                                                                                                                                     |
 | `prefetch`, `replace`, `scroll`, `shallow` | as Next's `Link`         | none                                           | Forwarded to the adapter `Link`.                                                                                                                                                                                                  |
@@ -170,13 +237,19 @@ export function goToCheckout(): never {
 
 ## `createProxy(i18n, options)`
 
-From `typedintl/next`. Builds the Next.js `proxy.ts` (formerly `middleware.ts`) for localized routes:
+From `typedintl/next`. Builds the Next.js `proxy.ts` (formerly `middleware.ts`) for localized routes, in every prefix mode (`"always"`, `"as-needed"`, `"never"`).
 
-1. A URL that names a locale (`/de/kasse`) is rewritten to the internal `[locale]` route (`/de/checkout`) and the locale is remembered in a cookie.
-2. The internal slug under a locale (`/de/checkout`) is redirected (308) to its public URL.
-3. Any other URL (`/`, `/checkout`) is redirected to the URL for the detected locale: the cookie, then `Accept-Language`, then the default.
+A URL names its locale with a `/<locale>` prefix (`/de/kasse`) or with a pathname only that locale uses (`/kasse`). For any other URL (`/`, `/checkout`, and every URL in `"never"` mode) the locale is detected: the cookie, then `Accept-Language`, then the default locale. Then:
 
-Every response gets `Vary: Accept-Language, Cookie`.
+1. If the request is already the public URL for that locale, it is rewritten to the internal `[locale]` route (`/de/kasse` to `/de/checkout`; `/about` to `/en/about` for the default locale in `"as-needed"` mode).
+2. Otherwise it is redirected to the public URL: the internal slug (`/de/checkout`), a missing or superfluous prefix, or in `"never"` mode a `/<locale>` prefix, which switches the locale (`/de/blog` to `/blog`, with the cookie set to `de`).
+
+| The locale came from                  | Redirect status                                        | `Set-Cookie`                                  | `Vary`                                                       |
+| ------------------------------------- | ------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------ |
+| The URL                               | 308 when the target URL names the locale too, else 307 | Only when the cookie holds a different locale | None                                                         |
+| Detection (cookie, `Accept-Language`) | 307                                                    | None                                          | `Accept-Language, Cookie` (no `Cookie` with `cookie: false`) |
+
+A redirect is permanent only when it depends on nothing but the URL and its target names the locale, so a cached redirect never skips a cookie update. Pages whose URL names the locale carry no `Vary` and stay cacheable. The `basePath` (`nextUrl.basePath`) is kept on every URL the proxy builds. Domain-based routing (one domain per locale) is not supported.
 
 ```ts
 // src/proxy.ts
@@ -187,19 +260,41 @@ export const proxy = createProxy(i18n, { routes });
 export const config = { matcher: ["/((?!api|_next|.*\\..*).*)"] };
 ```
 
-| Option   | Default    | Description                                                                      |
-| -------- | ---------- | -------------------------------------------------------------------------------- |
-| `routes` | required   | `routes` from `createNextIntl`, or `defineLocalizedRoutes(...)`.                 |
-| `cookie` | `"locale"` | Cookie read during detection and written on localized URLs; `false` disables it. |
-| `maxAge` | one year   | Cookie lifetime in seconds.                                                      |
+| Option            | Type                                        | Default                                       | Description                                                                                                                                                                                                                                                              |
+| ----------------- | ------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `routes`          | `LocalizedRouteHelpers`                     | required                                      | `routes` from `createNextIntl`, or `defineLocalizedRoutes(...)`. Its `prefixMode` and `trailingSlash` apply.                                                                                                                                                             |
+| `cookie`          | `string \| SetLocaleCookieOptions \| false` | `"locale"` (`Path=/; SameSite=Lax`, one year) | The locale cookie: its name, or its name and attributes ([`SetLocaleCookieOptions`](Server-Reference#setlocalecookieoptions): `name`, `domain`, `path`, `maxAge`, `sameSite`, `secure`, `httpOnly`). `maxAge` defaults to one year. `false` neither reads nor writes it. |
+| `localeDetection` | `boolean`                                   | `true`                                        | Detect the locale for URLs that name none. `false` serves them in the default locale and never reads or writes the cookie.                                                                                                                                               |
 
-`i18n` is anything with `locales` and `defaultLocale`: pass the `defineI18n()` result (the documented form). `createProxy(routes, { routes })` still works, since the route table has both.
+```ts
+// src/proxy-options.ts
+import { createProxy } from "typedintl/next";
+import { defineLocalizedRoutes } from "typedintl/seo";
 
-The proxy takes any Fetch `Request` (`NextRequest` is one; its `nextUrl.pathname` is used when present, so a `basePath` is excluded) and returns a plain `Response` carrying the headers Next.js reads (`x-middleware-rewrite`, `x-middleware-next`, `Location`, `Set-Cookie`, `Vary`), the same ones `NextResponse` sets. `typedintl/next` imports nothing from `next/server`, at runtime or in its types.
+const routes = defineLocalizedRoutes({
+  locales: ["en", "de"],
+  defaultLocale: "en",
+  prefixMode: "as-needed",
+});
+
+export const proxy = createProxy(routes, {
+  routes,
+  cookie: {
+    name: "NEXT_LOCALE",
+    domain: ".example.com",
+    secure: true,
+    maxAge: 60 * 60 * 24 * 30,
+  },
+});
+```
+
+`i18n` is anything with `locales` and `defaultLocale`: pass the `defineI18n()` result (the documented form). `createProxy(routes, { routes })` also works, since the route table has both.
+
+The proxy takes any Fetch `Request` (`NextRequest` is one; its `nextUrl.pathname` is used when present, so a `basePath` is excluded from matching and added back to every URL it builds) and returns a plain `Response` carrying the headers Next.js reads (`x-middleware-rewrite`, `Location`, `Set-Cookie`, `Vary`), the same ones `NextResponse` sets. An invalid cookie name, path, domain or `maxAge` throws a `TypeError` when the cookie is written. `typedintl/next` imports nothing from `next/server`, at runtime or in its types.
 
 ## Also exported
 
-`IntlProvider`, `useTranslations`, `useLocale`, `useNow`, `useOnLocaleChange`, `T` and `IntlContext` (the [React exports](React-Reference), real in the client build), the standalone `Link`, `createLocalizedNavigation`, and the types `NextIntlConfig`, `NextIntlInstance`, `GetTranslationsFn`, `LocalizedNavigation`, `LocalizedLinkProps`, `LocalizedRouter`, `LocalizedRouterNavigateOptions`, `NextNavigationAdapter` and `NextRouterLike`.
+`IntlProvider`, `useTranslations`, `useLocale`, `useNow`, `useOnLocaleChange`, `T` and `IntlContext` (the [React exports](React-Reference), real in the client build), the standalone `Link`, `createLocalizedNavigation`, and the types `NextIntlConfig`, `NextIntlInstance`, `ClientMessages`, `GetTranslationsFn`, `LocalizedNavigation`, `LocalizedLinkProps`, `LocalizedRouter`, `LocalizedRouterNavigateOptions`, `NextNavigationAdapter` and `NextRouterLike`.
 
 ## Related
 

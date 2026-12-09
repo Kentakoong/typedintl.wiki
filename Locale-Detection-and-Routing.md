@@ -2,7 +2,7 @@ This guide covers how to pick the locale of a request, tell caches about it, bui
 
 Two framework-independent subpaths cover everything between an incoming request and a localized page:
 
-- `typedintl/server` (3.4 KB gzip) detects the locale of a Web-standard `Request`, builds `Vary` and cookie headers, and carries the locale through async code.
+- `typedintl/server` (3.1 KB gzip) detects the locale of a Web-standard `Request`, builds `Vary` and cookie headers, and carries the locale through async code.
 - `typedintl/seo` builds localized route tables, `hreflang` metadata and sitemap entries.
 
 Neither depends on React or Next.js. They work in Node 22.12+, Bun, Deno, Cloudflare Workers and any other runtime with `Request`, `Response` and `Headers`. (`runWithLocale` uses `node:async_hooks`, which those runtimes provide or polyfill.)
@@ -30,7 +30,7 @@ export function pick(request: Request) {
 Priority, first match wins:
 
 1. **`preferred`**: an explicit choice you pass in (for example from a user's account settings). Pass `null` or omit it to skip.
-2. **`path`**: the first path segment (`/fr/about` gives `fr`). Disable with `ignorePath`.
+2. **`path`**: the first path segment, when it is exactly one of `locales` (case-insensitively): `/fr/about` gives `fr`, `/fr-route` and `/french` give nothing. Disable with `ignorePath`.
 3. **`cookie`**: the cookie named `cookieName` (default `"locale"`). Disable with `ignoreCookie`.
 4. **`accept-language`**: the `Accept-Language` header. Disable with `ignoreAcceptLanguage`.
 5. **`default`**: `defaultLocale`.
@@ -83,7 +83,7 @@ Set `acceptLanguage: false` or `cookie: false` if your detection does not use th
 
 ## Middleware wrapper
 
-`createLocaleMiddleware` detects the locale, runs your handler inside `runWithLocale`, and adds `Vary`, an optional locale response header and an optional `Set-Cookie`:
+`createLocaleMiddleware` detects the locale, runs your handler inside `runWithLocale`, and adds `Vary` (when the locale was negotiated), an optional locale response header and an optional `Set-Cookie`:
 
 ```ts
 import { createLocaleMiddleware, getRequestLocale } from "typedintl/server";
@@ -103,13 +103,13 @@ export function handler(request: Request): Promise<Response> {
 }
 ```
 
-| Option       | Default | Meaning                                                                                                                                              |
-| ------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vary`       | `true`  | Add `Vary`. Pass `VaryHeaderOptions` to customize or `false` to disable.                                                                             |
-| `setCookie`  | `false` | Persist the detected locale. Options: `name`, `path` (`/`), `maxAge` (session cookie), `sameSite` (`Lax`), `httpOnly` (`false`), `secure` (`false`). |
-| `headerName` | none    | Response header that receives the locale.                                                                                                            |
+| Option       | Default | Meaning                                                                                                                                                                                                                                                                                                         |
+| ------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vary`       | `true`  | Add `Vary` when the locale came from the cookie, `Accept-Language` or the default, listing only the headers detection reads (`ignoreCookie` drops `Cookie`, `ignoreAcceptLanguage` drops `Accept-Language`). A locale named by the path adds none. Pass `VaryHeaderOptions` to customize or `false` to disable. |
+| `setCookie`  | `false` | Persist the detected locale. Options: `name`, `path` (`/`), `domain` (host-only), `maxAge` (session cookie), `sameSite` (`Lax`), `httpOnly` (`false`), `secure` (`false`).                                                                                                                                      |
+| `headerName` | none    | Response header that receives the locale.                                                                                                                                                                                                                                                                       |
 
-It also accepts every detection option. The cookie is serialized with the `cookie` package.
+It also accepts every detection option. A cookie name, path, domain or `maxAge` that is not valid in a cookie throws a `TypeError`.
 
 For Next.js middleware, see the [Next.js guide](Integrating-with-Next.js). For Hono, Express and plain Node, see [Node servers](Integrating-with-Node-Servers).
 
@@ -172,15 +172,19 @@ routes.withLocale("/docs/[...slug]", "en", { slug: "guides/setup" }); // "/docs/
 routes.withLocale.unsafe("/de/ueber-uns", "en"); // "/about" (a prefix for another locale is replaced)
 routes.withLocale.unsafe("/about?x=1#top", "de"); // "/de/ueber-uns?x=1#top"
 routes.withoutLocale("/de/ueber-uns"); // "/about"
-routes.match("/de/nutzer/42"); // { locale: "de", pathname: "/users/42", routeKey: "/users/[id]", params: { id: "42" } }
+routes.match("/de/nutzer/42"); // { locale: "de", pathname: "/users/42", routeKey: "/users/[id]", params: { id: "42" }, localeSource: "prefix" }
 routes.getAvailableLocales("/about"); // ["en", "de"]
 ```
 
-| `prefixMode`  | URL for the default locale | URL for other locales | `match()` of an unprefixed path                                          |
-| ------------- | -------------------------- | --------------------- | ------------------------------------------------------------------------ |
-| `"as-needed"` | `/about`                   | `/de/about`           | default locale                                                           |
-| `"always"`    | `/en/about`                | `/de/about`           | `null`                                                                   |
-| `"never"`     | `/about`                   | `/about`              | default locale (locale comes from elsewhere, such as a cookie or domain) |
+`match()` accepts every pathname (an unknown one is its own canonical pathname) and reports in `localeSource` what in the URL named the locale: `"prefix"` (`/de/...`), `"pathname"` (a pathname only that locale uses, such as `/nutzer/42`), or `"none"`, where `locale` is only the default (or the first locale whose pathname matched) and the real locale has to be detected. The Next.js proxy works this way.
+
+| `prefixMode`  | URL for the default locale | URL for other locales | `match()` of an unprefixed, shared path                                                            |
+| ------------- | -------------------------- | --------------------- | -------------------------------------------------------------------------------------------------- |
+| `"as-needed"` | `/about`                   | `/de/about`           | the default locale, `localeSource: "none"`                                                         |
+| `"always"`    | `/en/about`                | `/de/about`           | the default locale, `localeSource: "none"` (not a page URL; redirect it to a prefixed one)         |
+| `"never"`     | `/about`                   | `/about`              | the default locale, `localeSource: "none"` (the locale comes from the cookie or `Accept-Language`) |
+
+`trailingSlash: true` ends every localized URL other than `/` with a slash (`/de/ueber-uns/`); set it when the framework does (Next.js `trailingSlash`), so links, the proxy and SEO URLs match the framework's own redirect. `match()` accepts both forms either way. Route tables hold paths without a base path: Next.js adds `basePath` to links, the proxy keeps it, and the SEO helpers take it from the path of `origin`.
 
 ### Typed routes
 
@@ -256,13 +260,15 @@ seo.openGraph; // { locale: "de", alternateLocale: ["en"] }
 ```
 
 - `x-default` is emitted only when the page exists in the default locale.
+- A locale whose URL another locale shares (`prefixMode: "never"` without localized pathnames) gets no alternate: one URL cannot be the page in two languages.
+- A path in `origin` is kept as the base path of every URL: `origin: "https://example.com/shop"` gives `https://example.com/shop/de/ueber-uns`.
 - `availableLocales` narrows the alternates (intersected with what the route supports), for example when a translation is not published yet. `params` fills dynamic segments.
 - OpenGraph locales convert `en-US` to `en_US`.
 - The origin is validated: a path that would escape the origin (such as `//evil.com`) falls back to the origin root, so crafted input cannot produce an off-site canonical URL.
 
 ## Sitemaps
 
-`getSitemapEntries` yields one entry per localized URL, each carrying the `xhtml:link` alternates for that page, deduplicated by URL.
+`getSitemapEntries` yields one entry per localized URL, deduplicated by URL, each listing its translations in `alternates.languages` (with `x-default`). The entries have the shape of Next.js `MetadataRoute.Sitemap` items, so `app/sitemap.ts` returns them as they are and Next.js renders the alternates as `<xhtml:link>`. `lastModified`, `changeFrequency` and `priority` fill the matching sitemap fields, with one value for every entry or a function of `{ routeKey, params, locale }`.
 
 ```ts
 import { defineLocalizedRoutes, getSitemapEntries } from "typedintl/seo";
@@ -282,6 +288,8 @@ const entries = getSitemapEntries({
   origin: "https://example.com",
   routes,
   dynamicParams: { "/users/[id]": [{ id: "1" }, { id: "2" }] },
+  lastModified: new Date("2026-12-01"),
+  changeFrequency: ({ routeKey }) => (routeKey === "/" ? "daily" : "weekly"),
 });
 
 // Dynamic routes are skipped unless you supply param sets via `dynamicParams`.
@@ -290,4 +298,4 @@ console.log(entries.map((entry) => entry.url));
 //  "https://example.com/users/1", "https://example.com/de/users/1", "https://example.com/users/2", "https://example.com/de/users/2"]
 ```
 
-Use `paths` to include only some route keys. Map the result to your framework's sitemap type (Next.js `app/sitemap.ts` accepts `alternates.languages`; build it from `entry["xhtml:link"]`).
+Use `paths` to include only some route keys. In Next.js, return the entries from `app/sitemap.ts` ([Next.js guide](Integrating-with-Next.js#7-seo)); elsewhere, write `url` as `<loc>` and each `alternates.languages` pair as `<xhtml:link rel="alternate" hreflang href>`.

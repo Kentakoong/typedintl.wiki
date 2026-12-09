@@ -3,16 +3,16 @@ A syntax adapter decides how a message string is read: which placeholders it dec
 | Import                             | Adapter                                 | Messages look like                              | Gzip    |
 | ---------------------------------- | --------------------------------------- | ----------------------------------------------- | ------- |
 | `typedintl`                        | `simpleSyntax` (default)                | `Hello {name}`, `Read <a>terms</a>`             | in core |
-| `typedintl/syntax/icu`             | `icuSyntax`, `createICUSyntax(options)` | `{count, plural, one {# item} other {# items}}` | 10.8 KB |
-| `typedintl/syntax/icu/runtime`     | `createICURuntimeSyntax(options)`       | the same, precompiled by `typedintl compile`    | 2.8 KB  |
-| `typedintl/syntax/icu/precompiled` | `icuSyntax`, `createICUSyntax(options)` | the same, precompiled by the build plugin       | 3.4 KB  |
-| `typedintl/syntax/i18next`         | `i18nextSyntax()`                       | `{{name}}`, `item_one` / `item_other` keys      | 0.6 KB  |
+| `typedintl/syntax/icu`             | `icuSyntax`, `createICUSyntax(options)` | `{count, plural, one {# item} other {# items}}` | 11.5 KB |
+| `typedintl/syntax/icu/runtime`     | `createICURuntimeSyntax(options)`       | the same, precompiled by `typedintl compile`    | 3.4 KB  |
+| `typedintl/syntax/icu/precompiled` | `icuSyntax`, `createICUSyntax(options)` | the same, precompiled by the build plugin       | 3.9 KB  |
+| `typedintl/syntax/i18next`         | `i18nextSyntax()`                       | `{{name}}`, `item_one` / `item_other` keys      | 1.1 KB  |
 
 The syntax also types your parameters: with `icuSyntax`, `{count, plural, ...}` requires a `number`; with the simple syntax `{name}` accepts `string | number`.
 
 ## `simpleSyntax`
 
-The default. `{name}` is replaced by a string or number param; each `<tag>...</tag>` is a required renderer param (self-closing `<br/>` receives an empty string). Unknown placeholders stay verbatim. Tags are scanned in linear time even for unbalanced or deeply nested input. There is no plural logic: choose the variant in code with `t.match`, or use ICU.
+The default. `{name}` is replaced by a string or number param (spaces inside the braces are trimmed, so `{ name }` is `name`); each `<tag>...</tag>` is a required renderer param (self-closing `<br/>` receives an empty string). Tag names are letters, digits, `_` and `-`. Unknown placeholders stay verbatim. Tags are scanned in linear time even for unbalanced or deeply nested input. There is no plural logic: choose the variant in code with `t.match`, or use ICU.
 
 ## `typedintl/syntax/icu`
 
@@ -31,10 +31,12 @@ import {
 
 `icuSyntax` is a shared `createICUSyntax()` instance. Create your own to add named styles or tune the cache; each instance owns its template and formatter caches.
 
-| Option      | Type             | Default | Description                                                                                                                                                     |
-| ----------- | ---------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `styles`    | `ICUNamedStyles` | none    | Named styles for `{n, number, name}`, `{d, date, name}` and `{t, time, name}`: `{ number?: Record<string, Intl.NumberFormatOptions>, date?: ..., time?: ... }`. |
-| `cacheSize` | `number`         | `256`   | Maximum `Intl` formatter instances kept by the adapter. Compiled templates are cached separately, once per distinct template.                                   |
+| Option      | Type             | Default     | Description                                                                                                                                                                                                       |
+| ----------- | ---------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `styles`    | `ICUNamedStyles` | none        | Named styles for `{n, number, name}`, `{d, date, name}` and `{t, time, name}`: `{ number?: Record<string, Intl.NumberFormatOptions>, date?: ..., time?: ... }`.                                                   |
+| `timeZone`  | `string`         | host's zone | IANA time zone of every date and time in messages (`{d}` with a `Date`, `{d, date}`, `{t, time}`, named styles, `::` skeletons). A named style with its own `timeZone` keeps it; `createIntl({ timeZone })` wins. |
+| `cacheSize` | `number`         | `4096`      | Maximum `Intl` formatter instances kept by the adapter. Compiled templates are cached separately (up to 10,000, replaced at random when full; a template that fails to parse is cached too).                      |
+| `memoSize`  | `number`         | `4096`      | Memoized plural categories and `#` number texts per locale, besides the counts 0-1023. `Infinity` never evicts; `0` turns the memo off.                                                                           |
 
 ```ts
 import { createIntl } from "typedintl";
@@ -52,6 +54,8 @@ const intl = createIntl({
 
 intl.t("total", { amount: 5 }); // "Total €5.00"
 ```
+
+Output matches `intl-messageformat` (formatjs) for the same template: `#` is the number only directly in a plural's (or selectordinal's) cases, so a `#` inside a `select` nested in a plural is literal text, and `'` starts quoted text before `'`, `{`, `}`, `<` and `>` (and before `#` inside a plural case). A `bigint` param is formatted exactly, with no rounding past 2^53, and a `bigint` plural count keeps `#` and `=n` exact.
 
 Builtin styles are `integer`, `percent`, `decimal`, `scientific`, `compact` and number skeletons for `number`, and `short`, `medium`, `long`, `full` for `date` and `time`. `format()` throws `ICUSyntaxError` for malformed templates, a missing `other` case, unsupported argument types (`spellout`, `duration`, `ordinal`) and nesting deeper than 32; `createIntl` catches it, reports `reason: "format-error"` to `onMissing` and tries the next locale.
 
@@ -77,11 +81,11 @@ function createICURuntimeSyntax(
 
 Formats templates precompiled by `typedintl compile`, without bundling the ICU parser. It has the same id (`"icu"`) and parameter types as `icuSyntax`. Throws at creation when `compiled.version` does not match the runtime; re-run `typedintl compile`.
 
-| Option                | Type                              | Default  | Description                                                                                                                                                                                                                                |
-| --------------------- | --------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `compiled`            | `ICUCompiledMessages`             | required | The module generated by `typedintl compile`: `{ version, messages }`.                                                                                                                                                                      |
-| `parse`               | `(template) => { ir: IRMessage }` | none     | Parser for templates missing from `compiled` (strings loaded at runtime). Pass `parseICU` to opt back into runtime parsing. Without it an unknown template throws `ICUNotCompiledError`, which `createIntl` reports as a `"format-error"`. |
-| `styles`, `cacheSize` | as `createICUSyntax`              |          | Same as above.                                                                                                                                                                                                                             |
+| Option                                        | Type                              | Default  | Description                                                                                                                                                                                                                                |
+| --------------------------------------------- | --------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `compiled`                                    | `ICUCompiledMessages`             | required | The module generated by `typedintl compile`: `{ version, messages }`.                                                                                                                                                                      |
+| `parse`                                       | `(template) => { ir: IRMessage }` | none     | Parser for templates missing from `compiled` (strings loaded at runtime). Pass `parseICU` to opt back into runtime parsing. Without it an unknown template throws `ICUNotCompiledError`, which `createIntl` reports as a `"format-error"`. |
+| `styles`, `timeZone`, `cacheSize`, `memoSize` | as `createICUSyntax`              |          | Same as above.                                                                                                                                                                                                                             |
 
 Also exported: `ICU_COMPILED_VERSION` and the type `ICUCompiledMessages` (from `typedintl/syntax/icu`).
 
@@ -146,7 +150,17 @@ packCompiled(["Hi {name}!"]);
 function i18nextSyntax(): SyntaxAdapter<"i18next">;
 ```
 
-`{{var}}` interpolation and `_zero`, `_one`, `_two`, `_few`, `_many`, `_other` plural keys selected by a numeric `count` param with `Intl.PluralRules` (an exact `_zero` wins for `0`). `t("item", { count: 2 })` finds `item_other`; the base key `item` is a virtual key whose params are `count` plus the placeholders of every variant. A locale key that `Intl.PluralRules` rejects (such as `en_US`) is reported as a format error. `format` leaves unknown placeholders verbatim.
+`{{var}}` interpolation and `_zero`, `_one`, `_two`, `_few`, `_many`, `_other` plural keys selected by a numeric `count` param with `Intl.PluralRules` (an exact `_zero` wins for `0`). `t("item", { count: 2 })` finds `item_other`; the base key `item` is a virtual key whose params are `count` plus the placeholders of every variant, and `has("item")` is `true`. Ordinal keys (`place_ordinal_one`, `place_ordinal_two`, ...) are selected with `t("place", { count, ordinal: true })`. A locale key that `Intl.PluralRules` rejects (such as `en_US`) is reported as a format error. `format` leaves unknown placeholders verbatim.
+
+Formats use i18next's built-in names, through `Intl` in the message's locale:
+
+| Placeholder                                                      | Output                                                                                           |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `{{n, number}}`, `{{n, number(minimumFractionDigits: 2)}}`       | `Intl.NumberFormat` with those options                                                           |
+| `{{price, currency(EUR)}}`, `{{price, currency(currency: EUR)}}` | a currency amount                                                                                |
+| `{{d, datetime}}`, `{{d, datetime(dateStyle: short)}}`           | `Intl.DateTimeFormat` in the instance's `timeZone`; `d` may be a `Date`, a timestamp or a string |
+
+The param is named by the text before the comma (`{{price, currency(EUR)}}` needs `price`). An unknown format (`relativetime`, `list`, custom formatters), a `currency` without a code and a value of the wrong type leave the value unformatted. Not supported: context keys (`friend_male` with `context`), nesting (`$t(key)`), `formatParams`, the unescaped `{{- var}}` prefix and custom interpolation prefixes. `typedintl migrate --from i18next` converts those to ICU where it can.
 
 ```ts
 import { createIntl } from "typedintl";
@@ -168,4 +182,4 @@ intl.t("item", { count: 2 }); // "2 items"
 
 ## Writing your own
 
-Implement `SyntaxAdapter<Id>`: `{ id, format(template, params, locale), resolveKey?(...), formatToParts?(...) }`, and augment `SyntaxParamMap` (and optionally `SyntaxKeyMap`) to type params for your `id`. See [Writing your own syntax](Message-Syntax#writing-your-own-syntax).
+Implement `SyntaxAdapter<Id>`: `{ id, format(template, params, locale, context?), resolveKey?(...), formatToParts?(template, params, locale, context?) }`, and augment `SyntaxParamMap` (and optionally `SyntaxKeyMap`) to type params for your `id`. `context` is a `FormatContext` (`{ timeZone? }`) with the instance's settings, absent when the instance sets none. See [Writing your own syntax](Message-Syntax#writing-your-own-syntax).

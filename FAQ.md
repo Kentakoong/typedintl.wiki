@@ -38,7 +38,7 @@ Yes. There is no CommonJS build. Use `"type": "module"` or a bundler. Node 22.12
 
 ### How big is it?
 
-The core `createIntl` is about 2.8 KB gzipped, and every feature is a separate subpath import that you only pay for when you import it. Examples: the React bindings add about 1.2 KB, the ICU parser about 11 KB, the precompiled ICU runtime (no parser) about 2.9 KB. The full table is in the [README](https://github.com/Kentakoong/typedintl/blob/main/README.md#subpath-exports), and CI enforces a budget per entry with `pnpm check:sizes`.
+The core `createIntl` is about 3.3 KB gzipped, and every feature is a separate subpath import that you only pay for when you import it. Examples: the React bindings add about 1.2 KB, the ICU syntax with its parser about 11.5 KB, the precompiled ICU runtime (no parser) about 3.4 KB. The full table is in the [README](https://github.com/Kentakoong/typedintl/blob/main/README.md#subpath-exports), and CI enforces a budget per entry with `pnpm check:sizes`.
 
 ### Is ICU too heavy for the browser?
 
@@ -52,7 +52,7 @@ Scope `t` (`t.scope("checkout")`, `useTranslations("checkout")`) so keys are che
 
 ### Does it work with server rendering and hydration?
 
-Yes. The locale must be the same on the server and the client for the first render: take it from the URL (or a cookie read on the server) and pass it to the provider. Relative times need a shared `now`. See [SSR and hydration](Integrating-with-Next.js#ssr-and-hydration) and [Formatting](Formatting#server-rendering-and-hydration).
+Yes. The locale must be the same on the server and the client for the first render: take it from the URL (or a cookie read on the server) and pass it to the provider. Relative times need a shared `now`, and dates in messages a fixed `timeZone` (`createIntl({ timeZone })`, `defineI18n({ timeZone })` or `<IntlProvider timeZone>`). See [SSR and hydration](Integrating-with-Next.js#ssr-and-hydration) and [Formatting](Formatting#server-rendering-and-hydration).
 
 ### Does it support React Server Components and the Next.js App Router?
 
@@ -68,7 +68,7 @@ The core, `intl`, `errors`, `forms`, `seo` and the syntaxes are framework indepe
 
 ### How do I load locales lazily?
 
-Pass `load` to `createIntl` and call `intl.setLocale(locale)` or `intl.preloadLocale(locale)`; namespaces load with `loadNamespace`. Make sure the locale is loaded before hydration. See [Organizing translations](Organizing-Translations#lazy-loading-locales-and-namespaces).
+Pass `load` to `createIntl` and call `intl.setLocale(locale)` or `intl.preloadLocale(locale)`; namespaces load with `loadNamespace`. Each call loads the locale's whole fallback chain (`de-AT`, `de`, `fallbackLocale`, `defaultLocale`). Make sure the locale is loaded before hydration; in Next.js, `getMessages()` on the server and `<IntlProvider messages>` send only the active locale's catalog to the client. See [Organizing translations](Organizing-Translations#lazy-loading-locales-and-namespaces).
 
 ## Workflow
 

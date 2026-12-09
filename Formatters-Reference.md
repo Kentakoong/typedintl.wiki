@@ -1,4 +1,4 @@
-Locale-bound formatters over a bounded cache of `Intl` objects. Framework independent; about 2 KB gzipped. Guide: [Formatting dates, numbers and lists](Formatting).
+Locale-bound formatters over a bounded cache of `Intl` objects. Framework independent; about 2.3 KB gzipped. Guide: [Formatting dates, numbers and lists](Formatting).
 
 ```ts
 import { createIntlFormatters, type IntlFormatters } from "typedintl/intl";
@@ -24,7 +24,7 @@ function createIntlFormatters(config: IntlFormattersConfig): IntlFormatters;
 | `now`             | `Date \| number \| () => Date \| number` | `Date.now()`                                    | Clock for `datetime()` and the `Date` form of `relativeTime()`. A fixed value makes output deterministic. |
 | `calendar`        | `string`                                 | `"gregory"`                                     | Calendar system for date formatting.                                                                      |
 | `numberingSystem` | `string`                                 | `"latn"`                                        | Numbering system for numbers, dates and relative times. The default keeps Western digits in every locale. |
-| `cacheSize`       | `number`                                 | `256`                                           | Maximum cached `Intl` instances per formatter set; `0` disables caching.                                  |
+| `cacheSize`       | `number`                                 | `4096`                                          | Maximum cached `Intl` instances per formatter set; `0` disables caching.                                  |
 
 ```ts
 import { createIntlFormatters } from "typedintl/intl";

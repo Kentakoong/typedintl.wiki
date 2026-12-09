@@ -259,7 +259,7 @@ For code that reads the request locale with `getRequestLocale()`, run it inside 
 
 - **Snapshot output, not catalogs.** A snapshot of a whole catalog changes whenever a translator edits copy and tells you nothing. Snapshot a rendered component or one formatted message in a fixed locale.
 - **Keep snapshots inline and small.** `expect(html).toMatchInlineSnapshot()` of one component beats a file with fifty.
-- **Pin the clock and the time zone.** Snapshots with relative times or dates break overnight. Pass `now` and `timeZone` to `createIntlFormatters` and `IntlProvider`, as above.
+- **Pin the clock and the time zone.** Snapshots with relative times or dates break overnight. Pass `now` and `timeZone` to `createIntlFormatters` and `IntlProvider`, as above, and for dates inside messages `timeZone` to `createIntl` (with `createTestIntl`, which has no `timeZone` option, use `syntax: createICUSyntax({ timeZone: "UTC" })`).
 - **Expect Intl differences.** Node versions ship different CLDR data, so abbreviations and spacing in compact numbers, long dates and lists can change between versions. Do not snapshot those across engines; assert on `toContain` or on the pieces you control.
 - **Snapshot the locale you are testing, not all of them.** One snapshot per locale per component is a maintenance cost; reserve it for components with locale-dependent layout (RTL, long German words).
 

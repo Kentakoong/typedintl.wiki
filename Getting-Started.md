@@ -6,7 +6,7 @@ This page starts with a complete React app in a dozen lines, then grows it one s
 pnpm add typedintl
 ```
 
-typedintl is ESM only and needs Node.js 22.12 or newer (22.18 or newer to load a `typedintl.config.ts` in the CLI), TypeScript 5.0 or newer (verified on 5.6 to 7.0) and a `lib` of `es2022` or newer. React 18/19, Next.js 14 to 16 and Zod 4 are optional peers.
+typedintl is ESM only and needs Node.js 22.12 or newer (22.18 or newer to load a `typedintl.config.ts` in the CLI), TypeScript 5.4 or newer (the types use `NoInfer`; CI checks 5.4 and 7.0) and a `lib` of `es2022` or newer. React 18/19, Next.js 14 to 16 and Zod 4 are optional peers.
 
 ## Hello world
 

@@ -35,7 +35,7 @@ Adapters are tried in order and the first non-empty normalized error wins. Unkno
 | `adapters`           | `readonly ErrorWireAdapter[]`                                                                 | required   | Wire adapters, tried in order. Put specific shapes first and `structuredCodeAdapter` last.                                               |
 | `namespace`          | `string`                                                                                      | `"errors"` | Catalog namespace holding error messages. `""` for none.                                                                                 |
 | `allowServerMessage` | `boolean`                                                                                     | `false`    | Fall back to the server-supplied message when no translation matches. Keep it off unless the server is trusted to localize and sanitize. |
-| `onIssue`            | `(issue: ErrorResolverIssue) => void`                                                         | none       | Diagnostics: `missing-param`, `missing-translation` (the `unknown` fallback was used) and `unrecognized-error`.                          |
+| `onIssue`            | `(issue: ErrorResolverIssue) => void`                                                         | none       | Diagnostics: `missing-param`, `missing-translation` (the `unknown` fallback was used) and `unrecognized-error`. A throwing callback is ignored. |
 | `paramFormatters`    | `Record<string, (value, locale, params) => unknown>`                                          | none       | Per-param formatters applied before interpolation, keyed by param name.                                                                  |
 | `contextParams`      | `Record<string, unknown> \| (error: NormalizedError) => Record<string, unknown> \| undefined` | none       | Extra params merged over wire params.                                                                                                    |
 
@@ -75,11 +75,13 @@ resolver.resolve({ status: 404 }).key; // "errors.http.404"
 | `rfc9457Adapter`                    | RFC 9457 `application/problem+json` (`type`, `title`, `status`, `detail`, `invalid-params`); extension members become params.              |
 | `createRfc9457Adapter({ typeMap })` | The same, with `typeMap: Record<string, string>` pinning exact problem `type` URIs to codes (checked first).                               |
 | `graphqlAdapter`                    | `{ errors: [{ message, extensions: { code, params, fields, status } }] }`.                                                                 |
-| `grpcWebAdapter`                    | gRPC-Web and Connect errors with `ErrorInfo`, `RequestInfo` and `BadRequest.FieldViolation` details.                                       |
+| `grpcWebAdapter`                    | gRPC-Web and Connect errors with `ErrorInfo`, `RequestInfo` and `BadRequest.FieldViolation` details. In an error client, see below.       |
 | `trpcZodAdapter`                    | tRPC client errors and Zod, Valibot or Standard Schema `issues`.                                                                           |
 | `structuredCodeAdapter`             | `{ code, domain?, params?, fields?, status?, message?, requestId?, supportId? }`. Also accepts a body with only `status`, so list it last. |
 
-A custom adapter is an object `{ name?, parse(rawError: unknown): NormalizedError | undefined }`. `parse` gets the raw, untrusted value and must validate it; return `undefined` so the next adapter can try.
+A custom adapter is an object `{ name?, parse(rawError: unknown, context?: ErrorAdapterContext): NormalizedError | undefined }`. `parse` gets the raw, untrusted value and must validate it; return `undefined` so the next adapter can try. A throwing adapter is skipped. `context` is `{ registry }` when an [error client](#createerrorclientregistry-options) calls the adapter (the declared param types, for wire formats whose params are strings) and `undefined` in the resolver.
+
+In an error client, `grpcWebAdapter` uses that context: `ErrorInfo.metadata` is a string map, so the canonical numeric strings (`"3"`, not `"03"` or `"1e3"`) of `integer`, `number`, `durationSeconds` and `bytes` params and `"true"` / `"false"` of `boolean` params become numbers and booleans, and a `reason` that is not a registry code resolves as `<domain>.<reason in lower case>` when that is one. Other values stay as sent, for the registry to check.
 
 ### `NormalizedError`
 
@@ -201,11 +203,13 @@ Returns the registry with `extends` presets and the transport codes (`network.of
 | `typeBase`   | `string`                                     | `"urn:typedintl:"` (in `createProblems`) | Problem `type` is `typeBase + code`; an absolute URI.                                                   |
 | `surfaces`   | `string[]`                                   | `["toast", "field", "form", "screen"]`   | Closed set of surfaces.                                                                                 |
 | `enums`      | `Record<name, string[]>`                     | `{}`                                     | Values of `p.enum(name)` params.                                                                        |
-| `extends`    | `ErrorRegistry[]`                            | `[]`                                     | Presets to merge, e.g. `[validationCodes]`.                                                             |
+| `extends`    | `ErrorRegistry[]`                            | `[]`                                     | Presets to merge, e.g. `[validationCodes]`. Own codes and enums win; among parents, the first wins.     |
 | `retired`    | `{ code, since?, reason? }[]`                | `[]`                                     | Codes that can never be defined again.                                                                  |
 | `extensions` | `Record<string, unknown>`                    | none                                     | Vendor fields, passed through.                                                                          |
 
 `CodeDef`: `status` (required unless `origin: "client"`), `surface` (`"toast"`), `origin` (`"server"`), `retryable` (`false`), `safeDetails` (`false`), `params` (`{}`), `title`, `description`, `since`, `visibility` (`"public" | "internal"`) and `deprecated: { since?, replacedBy?, reason? }`.
+
+When two `extends` parents define the same code or enum differently, the first parent's definition is used, in the types and at runtime, and the development-time validation reports the collision (`extends.<i>.codes.<code>`). The same definition inherited through several parents (a shared base) is not a collision.
 
 ### `p`
 
@@ -213,7 +217,7 @@ Returns the registry with `extends` presets and the transport codes (`network.of
 
 ### `validationCodes`
 
-Preset registry: `validation.failed` (form), `validation.required`, `validation.min { min }`, `validation.max { max }`, `validation.min_length { min, unit? }`, `validation.max_length { max, unit? }`, `validation.length { length, unit? }`, `validation.one_of { values }`, `validation.format { format }`, `validation.type { expected }` (all 422, origin `both`), plus `request.malformed` (400), `request.not_found` (404) and `request.body_too_large { limit? }` (413). `unit` is the enum `length_unit: ["characters", "items"]`.
+Preset registry: `validation.failed` (form), `validation.required`, `validation.min { min }`, `validation.max { max }`, `validation.greater_than { min }`, `validation.less_than { max }` (exclusive bounds; `number`), `validation.min_date { min }`, `validation.max_date { max }` (`datetime`), `validation.min_length { min, unit? }`, `validation.max_length { max, unit? }`, `validation.length { length, unit? }`, `validation.one_of { values }`, `validation.format { format }`, `validation.type { expected }` (all 422, origin `both`), plus `request.malformed` (400), `request.not_found` (404) and `request.body_too_large { limit? }` (413). `unit` is the enum `length_unit: ["characters", "items"]`. A catalog checked with `errorMessages` needs a message for every one of them.
 
 ### `TRANSPORT_CODES`
 
@@ -237,18 +241,18 @@ The transport codes `defineErrors` merges into every registry (`network.offline`
 
 ### `validateRegistry(input)`, `assertValidRegistry(input)`
 
-`validateRegistry` returns `{ path, message }[]` for an untrusted registry object (JSON): shape, the `name` pattern, an absolute-URI `typeBase`, naming, declared domains, reserved segments, the no-prefix rule, retired reuse, param types, enum references, statuses and surfaces. `assertValidRegistry` throws a `TypeError` listing them. The JSON Schema is exported as `typedintl/schema/errors-registry-1.json` (`$id` `https://typedintl.dev/schema/errors-registry-1.json`).
+`validateRegistry` returns `{ path, message }[]` for an untrusted registry object (JSON): shape, the `name` pattern, an absolute-URI `typeBase`, naming, declared domains, reserved segments, the no-prefix rule, retired reuse, deprecations (`replacedBy` names another code that is not retired, and never an internal code for a public one), param types, enum references, statuses and surfaces. Unknown fields are rejected at every level (`unknown field "…"`), as the JSON Schema's `additionalProperties: false` does, so a registry that validates also passes the schema. `assertValidRegistry` throws a `TypeError` listing them. The JSON Schema is exported as `typedintl/schema/errors-registry-1.json` (`$id` `https://typedintl.dev/schema/errors-registry-1.json`).
 
 ### `toRegistryJson(registry, { public? })`
 
-The canonical projection (sorted keys, defaults filled in, domains as objects, transport codes included). `public: true` strips `description`, domain `owner`, `extensions` and `visibility: "internal"` codes. The CLI's `typedintl gen errors --lang json` writes it, and `--lang ts` wraps it in `defineErrors({...} as const)`.
+The canonical projection: sorted keys, sorted sets (`surfaces`, enum values, domains by id, retired codes), defaults filled in, domains as objects, transport codes included, `extends` merged. Strings sort in code-unit order, never by the host's locale, so the projection and the contract hash computed from it are the same on every machine; reordering a set upstream does not change them. `public: true` strips `description`, domain `owner`, `extensions`, `visibility: "internal"` codes and the domains and enums only they use, deprecation and retirement `reason`s, and a `deprecated.replacedBy` that points at a stripped code. The public projection still validates. The CLI's `typedintl gen errors --lang json` writes it, and `--lang ts` wraps it in `defineErrors({...} as const)`.
 
 ### `createProblems(registry, options?)`
 
 | Option           | Type                                                                   | Default                                 | Description                                                                                                                                                                                                      |
 | ---------------- | ---------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `typeBase`       | `string`                                                               | `registry.typeBase ?? "urn:typedintl:"` | Problem `type` prefix.                                                                                                                                                                                           |
-| `requestId`      | `() => string \| undefined`                                            | none                                    | Current request id; `internal.unexpected` gets a generated `req_…` when none.                                                                                                                                    |
+| `requestId`      | `() => string \| undefined`                                            | none                                    | Current request id, sent as `requestId` and in `instance`. Every 5xx problem (`internal.unexpected` included) gets a generated `req_…` when none (or when it throws).                                             |
 | `localize`       | `i18n` or `(code, params, locale) => { title?, detail? } \| undefined` | none                                    | Opt-in server localization of `title` / `detail`. An i18n object from `defineI18n({ errors: bindErrors(registry) })` renders `errors.<code>.title` / `.message` in the request locale (else its default locale). |
 | `onInternal`     | `(error, requestId) => void`                                           | none                                    | Receives the cause of every `internal.unexpected` and, in development, a `TypeError` naming dropped undeclared params. A throwing `onInternal` is ignored.                                                       |
 | `contractHeader` | `boolean`                                                              | `true`                                  | Send `Typedintl-Contract`.                                                                                                                                                                                       |
@@ -258,7 +262,7 @@ The canonical projection (sorted keys, defaults filled in, domains as objects, t
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `problem(code, params?, options?)`     | `ProblemError` to throw. `params` is required iff the code has required params, and a code without params takes none; only declared params are sent. `options`: `detail`, `retryAfter` (a non-negative integer), `cause`, `fields` (`FieldProblemOf<R>[]`). |
 | `field(path, code, params?)`           | An `errors[]` entry; `code` must have surface `"field"`.                                                                                                                                                                                                    |
-| `validation(issuesOrFields, options?)` | `validation.failed` with `errors[]` from Standard Schema issues or field problems.                                                                                                                                                                          |
+| `validation(issuesOrFields, options?)` | `validation.failed` with `errors[]` from Standard Schema issues or field problems. Typed `never` (not callable) unless the registry has the server code `validation.failed`, that is, `extends: [validationCodes]`.                                          |
 | `toBody(error, { locale? })`           | `{ status, headers, body }`. Never throws; unknown errors and problems that cannot be encoded become `internal.unexpected`. `Content-Language` is sent only for a well-formed language tag.                                                                 |
 | `toResponse(error, { locale? })`       | A Web `Response` with `application/problem+json`. Never throws.                                                                                                                                                                                             |
 | `isProblem(error)`                     | `true` for a `ProblemError` with a code of this registry; narrows to `ProblemError<ServerProblemOf<R>>`.                                                                                                                                                    |
@@ -275,22 +279,32 @@ For cross-origin clients, send `Access-Control-Expose-Headers: Typedintl-Contrac
 | `adapters`  | `readonly ErrorWireAdapter[]`       | `[rfc9457Adapter, structuredCodeAdapter]` | Wire decoding.                                                                              |
 | `namespace` | `string`                            | `"errors"`                                | Catalog section of the error messages.                                                      |
 | `timeZone`  | `string`                            | the viewer's                              | Time zone for `datetime` params.                                                            |
-| `supportId` | `(problem) => string \| undefined`  | request id, else a generated `c_…` ref    | Id shown in `supportText`.                                                                  |
-| `onIssue`   | `(issue: ErrorClientIssue) => void` | none                                      | `unknown-code`, `invalid-params`, `unknown-enum-value`, `contract-skew`, `missing-message`. |
+| `supportId` | `(problem) => string \| undefined`  | request id, else a generated `c_…` ref    | Id shown in `supportText`. A throwing callback falls back to the default.                   |
+| `onIssue`   | `(issue: ErrorClientIssue) => void` | none                                      | `unknown-code`, `invalid-params`, `unknown-enum-value`, `contract-skew`, `missing-message`. A throwing callback is ignored. |
 
-| Member                                          | Description                                                                                                                                                                                                   |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `parse(input)`                                  | `Promise<Problem<R>>` from a `Response`, thrown fetch error, `ProblemError` or parsed body.                                                                                                                   |
-| `from(input)`                                   | Synchronous `parse` for parsed bodies and errors.                                                                                                                                                             |
-| `is(problem, code)`                             | Narrows to the known problem with `code` (typed `params`).                                                                                                                                                    |
-| `message(problem)`                              | Localized, never empty (problems and field problems).                                                                                                                                                         |
-| `present(problem)`                              | `{ surface \| "silent", title?, message, action?, retryable, retryAfterSeconds?, supportText?, fields }`.                                                                                                     |
-| `toFormErrors(problem, { fieldMap?, fields? })` | `ApiErrorPayload` for the form helpers; codes and JSON params stay untranslated.                                                                                                                              |
-| `throwIfProblem(response)`                      | Returns an ok response, else throws `ProblemError` holding the decoded problem.                                                                                                                               |
-| `t(key, params?)`                               | Registry-aware translator for the form helpers (`formatFieldError(error, errors.t)`). For a code or `<namespace>.<code>.message`, `params` is typed as `ParamsOf<R, C>`. Other keys pass through to `intl.t`. |
-| `t.dynamic(key, params?)`                       | The same translator without compile-time checks, for keys only known at runtime.                                                                                                                              |
+| Member                                                    | Description                                                                                                                                                                                                   |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parse(input)`                                            | `Promise<Problem<R>>` from a `Response`, thrown fetch error, `ProblemError` or parsed body.                                                                                                                   |
+| `from(input)`                                             | Synchronous `parse` for parsed bodies and errors. A `ProblemError` from `problems.problem()` (in-process, e.g. an SSR loader) decodes from the same document `toBody` would send.                             |
+| `is(problem, code)`                                       | Narrows to the known problem with `code` (typed `params`).                                                                                                                                                    |
+| `message(problem)`                                        | Localized, never empty (problems and field problems).                                                                                                                                                         |
+| `present(problem)`                                        | `{ surface \| "silent", title?, message, action?, retryable, retryAfterSeconds?, supportText?, fields }`.                                                                                                     |
+| `toFormErrors<Values>(problem, { fieldMap?, fields? })` | `FormErrorPayload`: an `ApiErrorPayload` for the form helpers plus `unmatched`; codes and JSON params stay untranslated. See below.                                                                          |
+| `throwIfProblem(response)`                                | Returns an ok response, else throws `ProblemError` holding the decoded problem.                                                                                                                               |
+| `t(key, params?)`                                         | Registry-aware translator for the form helpers (`formatFieldError(error, errors.t)`). For a code or `<namespace>.<code>.message`, `params` is typed as `ParamsOf<R, C>`. Other keys pass through to `intl.t`. |
+| `t.dynamic(key, params?)`                                 | The same translator without compile-time checks, for keys only known at runtime.                                                                                                                              |
 
 Only problems the client decoded are trusted. `message`, `present` and `toFormErrors` decode any other object first, including bodies shaped like decoded problems.
+
+`parse(response)` decodes a fetch `Response`:
+
+- An empty or non-JSON body on an error status decodes like a body no adapter reads: `unknown` with the response's status for a 4xx, `internal.unexpected` for a 5xx. `response.invalid` is only for an unreadable body on a status that is not an error.
+- Any 5xx that does not decode to a known registry code is `internal.unexpected`.
+- `retryable` is the wire value, else the registry's default for the code. Without either (a code the registry does not know, or a 5xx that did not decode), it is `true` only for 408, 425, 429, 502, 503 and 504.
+- The `Retry-After` header (seconds or an HTTP date) fills `retryAfterSeconds` when the body has no `retryAfter`.
+- A `Typedintl-Contract` header that differs from the client's registry is reported as `contract-skew`.
+
+`toFormErrors(problem, { fields })` matches `fields` as whole-segment prefixes: `items` takes `items.0.name`, and `items[0].name` is the same path. Field errors for other paths go to `unmatched` (in order, with their paths), and the first of them is also the form-level `form`, for a banner. Without `fields`, every field error is in `fields`. Pass the form's values type to check the names: `errors.toFormErrors<SignupValues>(problem, { fields: ["email"] })`.
 
 `Problem<R>` is `KnownProblem<R> | DegradedProblem<R> | UnknownProblem<R>`, each with `status?`, `requestId?`, `supportId?`, `retryable`, `retryAfterSeconds?`, `detail?` (only for `safeDetails` codes below 500) and `fields`.
 
@@ -326,12 +340,27 @@ A string `syntax` id must name a loaded syntax, so `"icu"` needs `import "typedi
 
 `ProblemError<P>` extends `Error` with `problem: P` (a server problem `{ code, params, fields, detail?, retryAfter? }`, or a decoded `Problem` on the client). `problemSerializer` is `{ key: "typedintl/problem", test, toJSON, fromJSON, toSerializable, fromSerializable }` for SSR transports such as TanStack Start's `createSerializationAdapter`.
 
-- `toJSON` / `toSerializable` send a wire document. For a problem from `problems.problem()`, that is the sanitized document `toBody` sends. For a problem an error client decoded, it is the decoded fields. For any other `ProblemError`, it is `internal.unexpected`.
+- `toJSON` / `toSerializable` send a wire document. For a problem from `problems.problem()`, that is the sanitized document `toBody` sends. For a problem an error client decoded, it is the decoded fields with the `type` and `title` of its registry (an `unknown` problem without a code as `type: "about:blank"`), so a round trip keeps `known`, `degraded` and `unknown` problems as they were. For any other `ProblemError`, it is `internal.unexpected`.
 - `fromJSON` / `fromSerializable` return a `ProblemError` that holds the document as untrusted data. `errorClient.from(error)` decodes it through the registry again.
 
 ### `mapIssueToCode(issue, isCode?)`
 
 The Zod / Valibot issue to registry code table shared by `problems.validation()` and `createZodV4ErrorMap({ registry })` in `typedintl/forms`.
+
+| Issue                                                         | Code                                                                | Params                    |
+| ------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------- |
+| `invalid_type`, input missing                                 | `validation.required`                                               |                           |
+| `invalid_type`                                                | `validation.type`                                                   | `expected`                |
+| `too_small` / `too_big`, strings, arrays, sets                | `validation.min_length` / `max_length` (`validation.length` when exact) | `min` / `max`, `unit` |
+| `too_small` / `too_big`, numbers                              | `validation.min` / `max`                                            | `min` / `max`             |
+| `too_small` / `too_big`, numbers, exclusive (`gt`, `lt`)      | `validation.greater_than` / `less_than`                             | `min` / `max`             |
+| `too_small` / `too_big`, dates                                | `validation.min_date` / `max_date`                                  | `min` / `max` (RFC 3339)  |
+| `too_small` / `too_big`, a `bigint` bound no number holds exactly | `validation.format`                                             | `format: "range"`         |
+| `invalid_format`                                              | `validation.format`                                                 | `format`                  |
+| `invalid_value`                                               | `validation.one_of`                                                 | `values`                  |
+| `custom` with `params.code` in the registry                   | that code                                                           | `params.params`           |
+
+An exclusive date bound is moved by 1 ms onto `min_date` / `max_date`.
 
 ## Related
 

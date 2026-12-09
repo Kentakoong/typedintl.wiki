@@ -112,7 +112,7 @@ Notes:
 - Each rule carries a short description and a help link to the [rules table](CLI-Reference#rules).
 - Pin third-party actions (including this one and `github/codeql-action/upload-sarif`) to a commit SHA in production workflows.
 
-To produce SARIF without the action, redirect the CLI's output: `pnpm exec typedintl check --format sarif > typedintl.sarif`. SARIF paths are then relative to the directory the CLI ran in.
+To produce SARIF without the action, redirect the CLI's output: `pnpm exec typedintl check --format sarif > typedintl.sarif`. Result paths are relative to the repository root (the log's `%SRCROOT%`): under GitHub Actions the CLI prefixes them with the project's directory relative to `GITHUB_WORKSPACE`, so `typedintl check --cwd apps/web` reports `apps/web/src/...`. Elsewhere, or to override it, pass `--path-prefix apps/web`. The same prefix applies to `--format github`. See [Output formats](CLI-Reference#output-formats).
 
 ## Run the CLI directly
 
@@ -122,7 +122,7 @@ Without the action, `--format github` prints GitHub workflow commands, which Git
 - run: pnpm exec typedintl check --format github
 ```
 
-Add `--fail-on-warnings` to fail on warnings too. The same check works as a package script that engineers also run locally:
+In a monorepo, run it for the package with `--cwd packages/web` (or a `working-directory`): annotation paths get the package's directory in front automatically, from `GITHUB_WORKSPACE`. Add `--fail-on-warnings` to fail on warnings too. The same check works as a package script that engineers also run locally:
 
 ```json
 {
@@ -142,13 +142,22 @@ If you ship [precompiled ICU messages](Message-Syntax#precompiling-icu-messages)
 
 It writes nothing and exits 1 when the generated module is missing or stale (and on invalid ICU), naming the file to regenerate. Locally, run `typedintl compile` before `build` (for example in a `prebuild` script).
 
+### Keep the error contract in sync
+
+If you generate code from an [error registry](Error-Contract), check it the same way. `gen errors --check` fails when a committed output (and, for Go, a runtime file next to it) differs from what the registry generates; `contract check` fails when a vendored registry drifted from its lock or its generated files went stale:
+
+```yaml
+- run: pnpm exec typedintl gen errors --lang go --registry errors.registry.json --out internal/apierrors/errors_gen.go --check
+- run: pnpm exec typedintl contract check --format github
+```
+
 ## Pull requests that import translations
 
-When a TMS integration or a translator opens a pull request with imported catalogs (`typedintl import`), the same job protects you: a missing key, a dropped placeholder or a missing plural category fails the build. Run `typedintl compile --check` in the same job if you precompile ICU. See [Working with translators](Organizing-Translations#working-with-translators).
+When a TMS integration or a translator opens a pull request with imported catalogs (`typedintl import`), the same job protects you: a missing key, a dropped placeholder or a missing plural category fails the build. `import` leaves untranslated and fuzzy entries out of the catalog by default, so they show up here as `missing-key` instead of passing as empty or source-language strings. Run `typedintl compile --check` in the same job if you precompile ICU. See [Working with translators](Organizing-Translations#working-with-translators).
 
 ## Recommended setup
 
-1. Commit a `typedintl.config.json` so CI and local runs agree. See [CLI](CLI-Reference#configuration).
+1. Commit a `typedintl.config.ts` or `typedintl.config.json` so CI and local runs agree (their defaults differ; a JSON config rejects unknown keys). See [CLI](CLI-Reference#configuration).
 2. Add `@typedintl/cli` to `devDependencies` (next to `typedintl`, its peer dependency).
 3. Type your non-default locales with `LocaleShape` so the compiler already catches missing keys (see [Getting started](Getting-Started#type-every-other-locale-with-localeshape)), and let `typedintl check` catch what types cannot: unused keys, placeholder mismatches, call-site params for JSON catalogs, plural categories and hardcoded text.
 4. Start with `warning` severities, fix the backlog, then turn on `--fail-on-warnings`.

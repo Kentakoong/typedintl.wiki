@@ -4,7 +4,7 @@ The code below is copied from [`examples/react-vite`](https://github.com/Kentako
 
 ## Prerequisites
 
-- React 19 (Suspense with `useTranslations(ns, promise)` uses `use`), Vite, TypeScript.
+- React 19 (Suspense with `useTranslations(ns, promise)` uses `use`; on React 18 that call throws), Vite, TypeScript 5.4 or newer.
 - `pnpm add typedintl react-hook-form zod` and `pnpm add -D @typedintl/cli`. Node 22.18 or newer to load `typedintl.config.ts` in the CLI.
 
 ## File layout
@@ -90,7 +90,7 @@ export { signup } from "./signup";
 ```
 
 - `config` carries the locales, the default and the lazy namespaces. The CLI reads the same file, so the app and `typedintl check` always agree.
-- `glob()` wraps `import.meta.glob`: each non-default catalog is its own chunk, and `checkout` (listed in `lazy`) loads on `i18n.intl.loadNamespace("checkout")`. The `!./locales/en/**` pattern keeps the default locale, which the barrel already bundles, out of the glob; without it Vite warns that those dynamic imports are ineffective.
+- `glob()` wraps `import.meta.glob`: each non-default catalog is its own chunk, and `checkout` (listed in `lazy`) loads on `i18n.intl.loadNamespace("checkout")`. Switching to a lazy locale (or loading a namespace) also loads the lazy locales of its fallback chain (BCP 47 parents such as `de` for `de-AT`, `fallbackLocale`, the default locale), so a missing key always falls back to text that is in memory. The `!./locales/en/**` pattern keeps the default locale, which the barrel already bundles, out of the glob; without it Vite warns that those dynamic imports are ineffective.
 - `syntax: icuSyntax` is the plain ICU adapter. `typedintl()` from `@typedintl/cli/vite` resolves `typedintl/syntax/icu` to its parser-free build and appends each catalog's precompiled messages to that catalog module, so the German chunks carry their own IR and the parser is not in the bundle (`pnpm build` runs `scripts/assert-no-icu-parser.mjs` to prove it). Nothing is generated or committed; remove the plugin and the app still works, with the parser bundled. See [Precompiling ICU](Message-Syntax#precompiling-icu-messages).
 - `errors: bindErrors(apiErrors)` checks the `errors` section of the default catalog against the contract and adds `useErrorClient()`.
 
@@ -382,6 +382,10 @@ export const errors = errorMessages(
     required: { message: "This field is required." },
     min: { message: "Must be at least {min, number}." },
     max: { message: "Must be at most {max, number}." },
+    greater_than: { message: "Must be greater than {min, number}." },
+    less_than: { message: "Must be less than {max, number}." },
+    min_date: { message: "Must be {min} or later." },
+    max_date: { message: "Must be {max} or earlier." },
     min_length: {
       message:
         "Must be at least {min, plural, one {# character} other {# characters}}.",

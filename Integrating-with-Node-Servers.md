@@ -78,6 +78,10 @@ export const errors = errorMessages(
     required: { message: "This field is required." },
     min: { message: "Must be at least {min, number}." },
     max: { message: "Must be at most {max, number}." },
+    greater_than: { message: "Must be greater than {min, number}." },
+    less_than: { message: "Must be less than {max, number}." },
+    min_date: { message: "Must be {min} or later." },
+    max_date: { message: "Must be {max} or earlier." },
     min_length: {
       message:
         "Must be at least {min, plural, one {# character} other {# characters}}.",
@@ -147,7 +151,7 @@ export const problems = createProblems(apiErrors, {
 });
 ```
 
-One instance serves every request: it never changes locale. `i18n.forLocale(locale)` returns an immutable view fixed to one locale (cached), so concurrent requests cannot overwrite each other. `createProblems(apiErrors, { localize: i18n })` fills each problem's `title` and `detail` from the catalog in the request locale.
+One instance serves every request: it never changes locale. `i18n.forLocale(locale)` returns an immutable view fixed to one locale (cached), so concurrent requests cannot overwrite each other. `createProblems(apiErrors, { localize: i18n })` fills each problem's `title` and `detail` from the catalog in the request locale. If messages format dates (`{d, date}` in an email), set `timeZone` on `defineI18n` (`"UTC"` or the zone your users expect): a server otherwise formats them in its host's zone.
 
 ## 3. The app
 

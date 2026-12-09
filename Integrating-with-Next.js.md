@@ -4,7 +4,7 @@ The code below is copied from [`examples/nextjs-app-router`](https://github.com/
 
 ## Prerequisites
 
-- Next.js 14, 15 or 16 with the App Router, React 18 or 19, TypeScript 5 or newer.
+- Next.js 14, 15 or 16 with the App Router, React 18 or 19, TypeScript 5.4 or newer.
 - `pnpm add typedintl` and `pnpm add -D @typedintl/cli`.
 
 ## File layout
@@ -17,9 +17,10 @@ src/
     locales/<locale>/index.ts      barrel of the locale's namespaces
     locales/<locale>/<namespace>.ts
   app/
-    [locale]/layout.tsx    <html lang dir>, generateStaticParams, setRequestLocale
-    [locale]/providers.tsx client wrapper around <IntlProvider>
+    [locale]/layout.tsx    <html lang dir>, generateStaticParams, setRequestLocale, getMessages
+    [locale]/providers.tsx client wrapper around <IntlProvider messages>
     [locale]/page.tsx, checkout/page.tsx, products/[id]/page.tsx
+    sitemap.ts             getSitemapEntries, returned as MetadataRoute.Sitemap
     api/greet/route.ts     route handler with runWithLocale
   components/              Client Components using useTranslations
 typedintl.config.ts        locales, syntax, catalog pattern (read by the app, the CLI and withTypedintl)
@@ -103,14 +104,15 @@ import { defineI18n, type LocaleOf } from "typedintl";
 import { createNextIntl } from "typedintl/providers/next";
 import { icuSyntax } from "typedintl/syntax/icu";
 import config from "../../typedintl.config";
-import * as de from "./locales/de";
 import * as en from "./locales/en";
 
-// Locales, catalogs and syntax, shared with the CLI through `typedintl.config.ts`.
+// Locales, catalogs and syntax, shared with the CLI through `typedintl.config.ts`. German is
+// loaded on demand: the client bundle carries only English, and the layout hands Client
+// Components the German messages they need (`getMessages`).
 export const i18n = defineI18n({
   config,
   messages: en,
-  load: { de },
+  load: { de: () => import("./locales/de") },
   syntax: icuSyntax,
 });
 
@@ -123,6 +125,7 @@ export const {
   routes,
   getTranslations,
   getLocale,
+  getMessages,
   setRequestLocale,
   IntlProvider,
   useTranslations,
@@ -149,11 +152,15 @@ export const SITE_ORIGIN =
   process.env["NEXT_PUBLIC_SITE_ORIGIN"] ?? "http://localhost:3000";
 ```
 
-`defineI18n` takes the locales and the syntax from `typedintl.config.ts` (the file the CLI reads) and types every key from the `en` barrel; `load: { de }` is checked against it. `createNextIntl(i18n, options)` reuses its catalogs, loaders and syntax and adds the routing: `prefixMode`, `pathnames` (or a prebuilt `routes`), `navigation` and, on the server, `getRootParamLocale` / `resolveLocale`. Turbopack has no `import.meta.glob`, so locales are a map here; `load: { de: () => import("./locales/de") }` loads one lazily. The config form, `createNextIntl({ defaultLocale, locales: { en, de }, syntax, ... })`, works too.
+`defineI18n` takes the locales and the syntax from `typedintl.config.ts` (the file the CLI reads) and types every key from the `en` barrel; the German module that `load` imports is checked against it. `createNextIntl(i18n, options)` reuses its catalogs, loaders, syntax and `timeZone` and adds the routing: `prefixMode`, `pathnames` (or a prebuilt `routes`), `navigation` and, on the server, `getRootParamLocale` / `resolveLocale`. Turbopack has no `import.meta.glob`, so loaders are a map here; `load: { de }` with a static `import * as de` bundles German instead. The config form, `createNextIntl({ defaultLocale, locales: { en, de }, syntax, ... })`, works too.
+
+**Lazy locales.** The server loads German once per process when a request needs it. The client instance only has the bundled English, so the layout passes Client Components the German messages with `getMessages()` ([step 4](#4-layout-and-provider)).
+
+**Dates.** Set `timeZone` (an IANA zone such as `"Europe/Berlin"`) on `defineI18n` or in the `createNextIntl` options when messages format dates (`{d, date}`): the server and the browser then render the same text, and hydration matches.
 
 Both Server and Client Components import this module. The package resolves `typedintl/providers/next` to a server build in the `react-server` graph and to a client build everywhere else, and both return the same shape.
 
-`prefixMode: "always"` gives every page exactly one URL per locale (`/en/checkout`, `/de/kasse`). With `"as-needed"` the unprefixed URL belongs to the default locale, and a stored cookie then fights with the visitor trying to go back to it. Pick `"as-needed"` only if you want the default locale to own `/`.
+`prefixMode: "always"` gives every page exactly one URL per locale (`/en/checkout`, `/de/kasse`). With `"as-needed"` the unprefixed URL belongs to the default locale, and the proxy sends a visitor whose cookie or `Accept-Language` names another locale from `/` to `/de`; a link that switches back to the default locale goes through `/en/...` so the proxy can update the cookie first. Pick `"as-needed"` if you want the default locale to own `/`.
 
 `pathnames` is the typed route table: `getSeoMetadata`, `routes.withLocale` and `getPathname` only accept its keys and require the params of dynamic segments. `Link` takes a plain string for `href`, so keep your links to keys of this table.
 
@@ -164,9 +171,10 @@ Both Server and Client Components import this module. The package resolves `type
 import { createProxy } from "typedintl/next";
 import { i18n, routes } from "./i18n";
 
-// Next.js 16 calls this file `proxy.ts` (`middleware.ts` before). It detects the locale (cookie,
-// then Accept-Language), rewrites `/de/kasse` to the `[locale]/checkout` route, redirects
-// `/` and `/checkout` to the localized URL, and sets the locale cookie and `Vary`.
+// Next.js 16 calls this file `proxy.ts` (`middleware.ts` before). It rewrites `/de/kasse` to the
+// `[locale]/checkout` route, and remembers the locale a URL names in the `locale` cookie. `/` and
+// `/checkout` name no locale: it detects one (cookie, then Accept-Language), redirects to the
+// localized URL and adds `Vary`.
 export const proxy = createProxy(i18n, { routes });
 
 export const config = {
@@ -175,14 +183,14 @@ export const config = {
 };
 ```
 
-`createProxy` from `typedintl/next` builds the whole proxy from the route table. Its options are `routes` (required), `cookie` (default `"locale"`, `false` to disable) and `maxAge`. Its behavior:
+`createProxy` from `typedintl/next` builds the whole proxy from the route table, in every prefix mode. Its options are `routes` (required), `cookie` (a name, or [`SetLocaleCookieOptions`](Server-Reference#setlocalecookieoptions) such as `{ name: "locale", domain: ".example.com", maxAge }`; `false` disables it) and `localeDetection` (`false` serves URLs without a locale in the default locale). Its behavior:
 
-- A URL that names its locale is rewritten to the internal route. `/de/kasse` becomes `/de/checkout`, because there is no `app/[locale]/kasse` folder. Passing such a URL through with `NextResponse.next()` would 404.
+- A URL that names its locale (`/de/kasse`) is rewritten to the internal route. `/de/kasse` becomes `/de/checkout`, because there is no `app/[locale]/kasse` folder. Passing such a URL through unchanged would 404. If the `locale` cookie holds another locale, the response sets it to `de`, so a visitor who follows a German link keeps German.
 - The internal slug under a locale (`/de/checkout`) is redirected with a 308 to its public URL (`/de/kasse`), so a page has one canonical URL. `/de/kasse` is already public, so it is rewritten and there is no loop.
-- Any other URL is redirected to the canonical URL for the detected locale: `/checkout` with `Accept-Language: de` becomes `/de/kasse`, and a visitor with a `locale=de` cookie who opens `/` lands on `/de`.
-- Every response gets `Vary: Accept-Language, Cookie`, so shared caches never serve one visitor's language to another.
+- Any other URL names no locale, so the locale is detected: the `locale` cookie, then `Accept-Language`, then `defaultLocale`. The visitor is redirected with a 307 to the URL for that locale: `/checkout` with `Accept-Language: de` becomes `/de/kasse`, and a visitor with a `locale=de` cookie who opens `/` lands on `/de`.
+- Only responses that depended on detection get `Vary: Accept-Language, Cookie`, so shared caches never serve one visitor's language to another, while pages whose URL names the locale stay cacheable.
 
-The detection order is the first path segment, then the `locale` cookie, then `Accept-Language`, then `defaultLocale`.
+The `basePath` of `next.config.ts` is kept on every URL the proxy builds. One domain per locale is not supported. The [reference](Next.js-Reference#createproxyi18n-options) has the status codes for each prefix mode.
 
 ## 4. Layout and provider
 
@@ -192,7 +200,13 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { getLocaleInfo } from "typedintl/seo";
 import { LocaleSwitcher } from "../../components/locale-switcher";
-import { Link, getTranslations, routes, setRequestLocale } from "../../i18n";
+import {
+  Link,
+  getMessages,
+  getTranslations,
+  routes,
+  setRequestLocale,
+} from "../../i18n";
 import { Providers } from "./providers";
 
 // Pre-render every locale at build time. Combined with `setRequestLocale` below, pages
@@ -222,7 +236,12 @@ export default async function LocaleLayout({
   return (
     <html lang={lang} dir={dir}>
       <body>
-        <Providers locale={locale}>
+        {/* Only the namespaces Client Components use; nothing for the bundled English. */}
+        <Providers
+          messages={await getMessages({
+            namespaces: ["common", "home", "checkout"],
+          })}
+        >
           <header>
             <strong>{t("appName")}</strong>
             <nav>
@@ -247,25 +266,29 @@ export default async function LocaleLayout({
 "use client";
 
 import type { ReactNode } from "react";
+import type { ClientMessages } from "typedintl/providers/next";
 import { IntlProvider, type Locale } from "../../i18n";
 
 /**
  * The server build of `IntlProvider` is a passthrough, so Client Components get their provider
- * from this thin client wrapper. `locale` comes from the URL, so server and client agree and
- * hydration produces the same text.
+ * from this thin client wrapper. `messages` (from `getMessages()` in the layout) carry the locale
+ * of the URL and, for the lazily loaded German, its messages: server and client render the same
+ * text, and hydration matches.
  */
 export function Providers({
-  locale,
+  messages,
   children,
 }: {
-  locale: Locale;
+  messages: ClientMessages<Locale>;
   children: ReactNode;
 }) {
-  return <IntlProvider locale={locale}>{children}</IntlProvider>;
+  return <IntlProvider messages={messages}>{children}</IntlProvider>;
 }
 ```
 
 `setRequestLocale(locale)` pins the locale for the request, so Server Components can call `getTranslations()` without a `params` prop and the pages stay statically rendered. Call it in the layout and in every page (layouts and pages render independently). The server `IntlProvider` is a passthrough, which is why Client Components get theirs from a small client wrapper.
+
+`getMessages()` returns the request locale's messages as plain data (`{ locale, catalog, icu? }`). For English, which the client bundles, the catalog is empty. For the lazily loaded German, it holds the namespaces listed in `namespaces` (all of them without it), and with `withTypedintl` their precompiled ICU in `icu`. The client `IntlProvider` takes its `locale` from them and, for a lazy locale, renders through an instance of its own seeded with those messages, so Client Components render German on the server and hydrate without fetching the catalog chunk. Do not call the client `setRequestLocale` to choose the server render's locale: during SSR it is a no-op, because the client instance is shared between requests.
 
 ## 5. Server Components and rich text
 
@@ -404,7 +427,7 @@ export function LocaleSwitcher() {
 }
 ```
 
-`useLocalizedPathname()` returns the pathname without the locale prefix, and `Link` localizes it again for the target locale, so `/de/kasse` links to `/en/checkout`.
+`useLocalizedPathname()` returns the pathname without the locale prefix, and `Link` localizes it again for the target locale, so `/de/kasse` links to `/en/checkout`. With `prefixMode: "as-needed"`, a link that switches to the default locale keeps its prefix (`/en/checkout`): the proxy stores `en` in the cookie and redirects to `/checkout`, so the stored `de` cannot send the visitor back.
 
 ## 7. SEO
 
@@ -462,7 +485,29 @@ export default async function ProductPage({ params }: Props) {
 }
 ```
 
-Set `NEXT_PUBLIC_SITE_ORIGIN` to your production origin. Use `routes` with `getSitemapEntries` from `typedintl/seo` in `app/sitemap.ts` to publish the same alternates in the sitemap.
+Set `NEXT_PUBLIC_SITE_ORIGIN` to your production origin; with a `basePath`, include it (`https://example.com/shop`) and every URL keeps it.
+
+`getSitemapEntries` publishes the same alternates in `/sitemap.xml`. Its entries have the shape of `MetadataRoute.Sitemap`, so `app/sitemap.ts` returns them directly and Next.js writes each translation as an `<xhtml:link rel="alternate" hreflang>`:
+
+```ts
+// src/app/sitemap.ts
+import type { MetadataRoute } from "next";
+import { getSitemapEntries } from "typedintl/seo";
+import { SITE_ORIGIN, routes } from "../i18n";
+
+// `/sitemap.xml`: one entry per localized URL, each listing its translations as `hreflang`
+// alternates (`<xhtml:link>`). Dynamic routes need their params, as in `generateStaticParams`.
+export default function sitemap(): MetadataRoute.Sitemap {
+  return getSitemapEntries({
+    origin: SITE_ORIGIN,
+    routes,
+    dynamicParams: { "/products/[id]": [{ id: "42" }, { id: "43" }] },
+    changeFrequency: "weekly",
+  });
+}
+```
+
+`lastModified`, `changeFrequency` and `priority` take one value for every entry or a function of `{ routeKey, params, locale }` ([reference](SEO-Reference#getsitemapentriesoptions)).
 
 ## 8. Route handlers
 
@@ -494,9 +539,7 @@ Route handlers have no React request scope, so detect the locale yourself and ru
 
 ## Without locale-prefixed routing
 
-The example puts the locale in the URL (`/de/kasse`). If you would rather keep one URL per page and remember the locale in a cookie, drop the `[locale]` segment and use `prefixMode: "never"`. Nothing else in the library changes: `Link` renders plain hrefs, and `getLocale()` and `getTranslations()` resolve the request locale from `resolveLocale()` instead of from `params`.
-
-The proxy detects the locale (cookie, then `Accept-Language`, then the default) and hands it to the server through a request header. The shared instance reads that header, so keep `next/headers` behind a dynamic `import()`: a static import, or `typedintl/server`, would drag server-only code into the client bundle.
+The example puts the locale in the URL (`/de/kasse`). To keep one URL per page and remember the locale in a cookie, use `prefixMode: "never"` with the same `createProxy`, and keep the `app/[locale]` folder. The proxy detects the locale of every request (the `locale` cookie, then `Accept-Language`, then the default) and rewrites `/checkout` to the internal `/de/checkout` route, so the layout, `setRequestLocale`, `getMessages` and static rendering work exactly as above, and `Link` renders plain hrefs.
 
 ```ts
 // src/i18n/index.no-prefix.ts
@@ -505,30 +548,25 @@ import { defineI18n, type LocaleOf } from "typedintl";
 import { createNextIntl } from "typedintl/providers/next";
 import { icuSyntax } from "typedintl/syntax/icu";
 import config from "../../typedintl.config";
-import * as de from "./locales/de";
 import * as en from "./locales/en";
 
 export const i18n = defineI18n({
   config,
   messages: en,
-  load: { de },
+  load: { de: () => import("./locales/de") },
   syntax: icuSyntax,
 });
 
 export const {
+  routes,
   getTranslations,
-  getLocale,
+  getMessages,
+  setRequestLocale,
   IntlProvider,
-  useLocale,
-  useRouter,
+  usePathname: useLocalizedPathname,
 } = createNextIntl(i18n, {
   prefixMode: "never",
   navigation: { Link: NextLink },
-  // Server only (ignored by the client entry). Unsupported values fall back to `defaultLocale`.
-  resolveLocale: async () => {
-    const { headers } = await import("next/headers");
-    return (await headers()).get("x-locale") ?? undefined;
-  },
 });
 
 export type Locale = LocaleOf<typeof i18n>;
@@ -536,98 +574,44 @@ export type Locale = LocaleOf<typeof i18n>;
 
 ```ts
 // src/proxy.no-prefix.ts
-import { NextResponse, type NextRequest } from "next/server";
-import { applyVaryHeader, detectLocale } from "typedintl/server";
+import { createProxy } from "typedintl/next";
+import { i18n, routes } from "./i18n/index.no-prefix";
 
-export function proxy(request: NextRequest): NextResponse {
-  const locale = detectLocale(request, {
-    locales: ["en", "de"],
-    defaultLocale: "en",
-    ignorePath: true, // there is no locale segment in the URL
-  });
-  const headers = new Headers(request.headers);
-  headers.set("x-locale", locale);
-  const response = NextResponse.next({ request: { headers } });
-  applyVaryHeader(response.headers);
-  return response;
-}
+// `/checkout` is rewritten to `[locale]/checkout` for the detected locale, with
+// `Vary: Accept-Language, Cookie`. `/de/checkout` stores `de` in the cookie and redirects
+// to `/checkout`.
+export const proxy = createProxy(i18n, { routes });
 
 export const config = { matcher: ["/((?!api|_next|.*\\..*).*)"] };
 ```
 
-The root layout reads the locale and passes it to the client provider, so the server and the client render the same text:
+A locale switcher links to the current page under a `/<locale>` prefix, which the proxy turns into a cookie update and a redirect back to the unprefixed URL:
 
 ```tsx
-// src/app/layout.no-prefix.tsx
-import type { ReactNode } from "react";
-import { getLocaleInfo } from "typedintl/seo";
-import { Providers } from "../components/providers.no-prefix";
-import { getLocale } from "../i18n/index.no-prefix";
+// src/components/locale-links.no-prefix.tsx
+"use client";
 
-export default async function RootLayout({
-  children,
-}: {
-  children: ReactNode;
-}) {
-  const locale = await getLocale();
-  const { lang, dir } = getLocaleInfo(locale);
+import { routes, useLocalizedPathname } from "../i18n/index.no-prefix";
+
+export function LocaleLinks() {
+  const pathname = useLocalizedPathname();
   return (
-    <html lang={lang} dir={dir}>
-      <body>
-        <Providers locale={locale}>{children}</Providers>
-      </body>
-    </html>
+    <nav>
+      {routes.locales.map((locale) => (
+        <a
+          key={locale}
+          href={`/${locale}${pathname === "/" ? "" : pathname}`}
+          hrefLang={locale}
+        >
+          {locale}
+        </a>
+      ))}
+    </nav>
   );
 }
 ```
 
-```tsx
-// src/components/providers.no-prefix.tsx
-"use client";
-
-import type { ReactNode } from "react";
-import { IntlProvider, type Locale } from "../i18n/index.no-prefix";
-
-export function Providers({
-  locale,
-  children,
-}: {
-  locale: Locale;
-  children: ReactNode;
-}) {
-  return <IntlProvider locale={locale}>{children}</IntlProvider>;
-}
-```
-
-A locale switcher writes the cookie, switches the client instance and refreshes the server tree:
-
-```tsx
-// src/components/locale-select.no-prefix.tsx
-"use client";
-
-import { useLocale, useRouter, type Locale } from "../i18n/index.no-prefix";
-
-export function LocaleSelect() {
-  const [locale, setLocale] = useLocale();
-  const router = useRouter();
-  return (
-    <select
-      value={locale}
-      onChange={async (event) => {
-        const next: Locale = event.target.value === "de" ? "de" : "en";
-        document.cookie = `locale=${next}; path=/; max-age=31536000; samesite=lax`;
-        await setLocale(next);
-        router.refresh();
-      }}
-    >
-      <option value="en">English</option>
-      <option value="de">Deutsch</option>
-    </select>
-  );
-}
-```
-
-Trade-offs: reading `headers()` makes every page dynamic (no static rendering and no `setRequestLocale`), and there is one URL per page, so `getSeoMetadata` has no `hreflang` alternates to offer and search engines index only one language. Choose this for authenticated apps and dashboards; keep the prefixed layout for public, SEO-driven sites.
+Trade-offs: every page response depends on the cookie and `Accept-Language` (it carries `Vary: Accept-Language, Cookie`), so shared caches keep one copy per cookie, and there is one URL per page, so `getSeoMetadata` and `getSitemapEntries` have no `hreflang` alternates to offer and search engines index only one language. Choose this for authenticated apps and dashboards; keep the prefixed layout for public, SEO-driven sites. An app without a `[locale]` segment can instead pass the locale detected in its own proxy through a request header and read it with `resolveLocale` ([reference](Next.js-Reference#createnextintli18n-options--createnextintlconfig)), at the cost of dynamic rendering.
 
 ## Precompiled ICU: `withTypedintl`
 
@@ -688,8 +672,9 @@ export default defineConfig({
 ## SSR and hydration
 
 - The locale always comes from the URL (`params.locale`), never from the browser, so the server and the client render the same text.
-- Every locale's catalog is inline in the client bundle here, because the client instance needs the messages of the current locale on the first render. For large catalogs, keep each locale as a separate `load` chunk and make sure the chunk is loaded before hydration (see [Getting started](Organizing-Translations#lazy-loading-locales-and-namespaces)).
+- The client bundles only the default locale's catalog. Client Components need the current locale's messages on the first render, so the layout sends a lazy locale's messages with `getMessages()` and `<IntlProvider messages>` renders with them, on the server and during hydration. Without them, a lazy locale renders its keys' fallbacks on the server, and a development warning says so (see [Organizing translations](Organizing-Translations#lazy-loading-locales-and-namespaces)).
 - Do not read `Date.now()` in a Client Component render. Pass `now` to `<IntlProvider>` so `useNow()` is the same on both sides.
+- Dates in messages are formatted in the host's time zone unless you set `timeZone` on `defineI18n` (or `createNextIntl`). Set it so the server and the browser agree.
 
 ## Testing
 
@@ -700,7 +685,8 @@ export default defineConfig({
 ## Common pitfalls
 
 - **404 on a localized URL.** The proxy must rewrite `/de/kasse` to `/de/checkout`. If you do not use localized `pathnames`, a prefix-only proxy is enough.
-- **Redirect loop.** A request that matches no route must not be redirected to itself. The proxy returns `NextResponse.next()` when the canonical URL equals the requested one.
+- **Redirect loop.** A request that matches no route must not be redirected to itself. The proxy rewrites, never redirects, a request that is already the public URL for its locale.
+- **German text shows English on the server.** A lazy locale's messages are not in the client bundle: pass `messages={await getMessages()}` to the client `IntlProvider`. The client `setRequestLocale` does nothing during SSR.
 - **A page that is suddenly dynamic.** Reading `headers()` or `cookies()` opts out of static rendering. Detection belongs in the proxy, and pages use `setRequestLocale`.
 - **Unconfigured locale in `params`.** `params.locale` is any string. Narrow it with `routes.locales.find(...)` and call `notFound()`.
 - **Calling a client hook on the server.** `useTranslations` and `useLocale` throw in Server Components. Use `getTranslations` there.

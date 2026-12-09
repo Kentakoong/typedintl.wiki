@@ -89,8 +89,8 @@ return apierrors.NewValidationFailed().WithFields(
 `WriteProblem` finds a `*Problem` anywhere in the error chain, so `fmt.Errorf("load: %w", problem)` works. It writes:
 
 - `Content-Type: application/problem+json`, `Typedintl-Contract: <name>@<version>` (turn it off with `OmitContractHeader`), and `Retry-After` when the problem has a retry delay.
-- The body: `type` (`TypeBase` + code), `title`, `status`, `instance` and `requestId` (when `RequestID` returns one), `code`, `params`, `errors`, `retryable`, `retryAfter`, and `detail` (safe codes below 500 only, and only when not empty). `title` falls back to the code when the registry has no title or an empty one. This is the profile described in [the error contract guide](Error-Contract).
-- Anything else as `internal.unexpected` (500): errors that are not problems, codes outside the registry, and params that do not encode. The cause goes to `OnInternal` with a generated request id and is never sent. `OnInternal` is called once for every 5xx response, so it also receives the error of a registered 5xx problem you return (with the request id, `""` when none). `createProblems`' `onInternal` and the Python `on_internal` are called for the same responses.
+- The body: `type` (`TypeBase` + code), `title`, `status`, `instance` and `requestId` (when `RequestID` returns one, and always for a 5xx, which gets a generated id when there is none), `code`, `params`, `errors`, `retryable`, `retryAfter`, and `detail` (safe codes below 500 only, and only when not empty). `instance` is `urn:typedintl:<name>:request:<id>` with both parts percent-encoded as JavaScript's `encodeURIComponent` does, the same string `createProblems` sends. `title` falls back to the code when the registry has no title or an empty one. This is the profile described in [the error contract guide](Error-Contract).
+- Anything else as `internal.unexpected` (500): errors that are not problems, codes outside the registry, and params that do not encode. The cause goes to `OnInternal` with the response's request id and is never sent. `OnInternal` is called once for every 5xx response, so it also receives the error of a registered 5xx problem you return, with the request id the response carries. A panicking `OnInternal` is recovered. `createProblems`' `onInternal` and the Python `on_internal` are called for the same responses.
 
 `RenderProblem(err, requestID, opts)` returns the status, headers and body without writing them, for frameworks that write responses themselves.
 
@@ -150,12 +150,11 @@ Each param type has exactly one wire encoding, and the generated types produce i
 
 ## Regenerate and check for drift
 
-Commit the generated files and regenerate them when the contract changes. In CI, regenerate and fail on a diff, or use the contract commands below:
+Commit the generated files and regenerate them when the contract changes. In CI, run the same command with `--check`: it writes nothing and exits 1 when `errors_gen.go` or one of the runtime files next to it is missing or differs from what would be generated. Or use the contract commands below:
 
 ```bash
 typedintl gen errors --lang go --package apierrors \
-  --registry errors.registry.json --out internal/apierrors/errors_gen.go
-git diff --exit-code -- internal/apierrors
+  --registry errors.registry.json --out internal/apierrors/errors_gen.go --check
 test -z "$(gofmt -l internal/apierrors)" && go vet ./... && go test ./...
 ```
 

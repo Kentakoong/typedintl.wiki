@@ -3,8 +3,8 @@ A syntax adapter decides how a catalog string is formatted and, at the type leve
 | Syntax  | Import                     | Placeholders                 | Plurals                                                         | Rich text         | Size (gzip)                                                |
 | ------- | -------------------------- | ---------------------------- | --------------------------------------------------------------- | ----------------- | ---------------------------------------------------------- |
 | simple  | `typedintl` (default)      | `{name}`                     | Separate keys, chosen by you                                    | `<tag>text</tag>` | in the core                                                |
-| ICU     | `typedintl/syntax/icu`     | `{name}`, `{n, number}`, ... | `{n, plural, one {...} other {...}}`, `select`, `selectordinal` | `<tag>text</tag>` | 10.8 KB (2.8 KB [precompiled](#precompiling-icu-messages)) |
-| i18next | `typedintl/syntax/i18next` | `{{name}}`                   | `item_one`, `item_other` keys selected by `count`               | none              | 0.7 KB                                                     |
+| ICU     | `typedintl/syntax/icu`     | `{name}`, `{n, number}`, ... | `{n, plural, one {...} other {...}}`, `select`, `selectordinal` | `<tag>text</tag>` | 11.5 KB (3.4 KB [precompiled](#precompiling-icu-messages)) |
+| i18next | `typedintl/syntax/i18next` | `{{name}}`                   | `item_one`, `item_other` keys selected by `count`               | none              | 1.1 KB                                                     |
 
 Choose **simple** for apps with little grammar, **ICU** when you need plurals, gender selection, numbers or dates inside messages (the standard that translation tools understand), and **i18next** when you are migrating an i18next catalog and want to keep its files as they are.
 
@@ -26,7 +26,10 @@ The type of `t`'s second argument is computed from the message string. Parameter
 | `"{g, select, f {She} m {He}}"` (no `other`)           | ICU     | `{ g: "f" \| "m" }`                                                                    |
 | `"{n, spellout}"`, `"{n, duration}"`, `"{n, ordinal}"` | ICU     | type error: `unsupported ICU argument type`                                            |
 | `"Hello {{name}}"`                                     | i18next | `{ name: string \| number }`                                                           |
+| `"{{n, number}}"`, `"{{price, currency(EUR)}}"`        | i18next | `{ n: string \| number }`, `{ price: string \| number }`                               |
+| `"{{d, datetime}}"`                                    | i18next | `{ d: Date \| number \| string }`                                                      |
 | `item_one` and `item_other` keys                       | i18next | key `item` takes `{ count: number }` plus the variants' placeholders                   |
+| `place_ordinal_one`, `place_ordinal_other` keys        | i18next | key `place` takes `{ count: number; ordinal: true }` plus the variants' placeholders   |
 
 The type level accepts a `select` without an `other` case (its params narrow to the listed cases), but the ICU parser rejects such a message at runtime with `MISSING_OTHER_CLAUSE`, and `typedintl check` reports it under `icu-syntax`. Always write `other`.
 
@@ -34,7 +37,7 @@ A name used in two places must satisfy both: `{x, number}` together with plain `
 
 ## Simple syntax
 
-`{name}` is replaced by a string or number parameter. Unknown placeholders and non-primitive values are left as written, and the adapter never throws.
+`{name}` is replaced by a string or number parameter (`{ name }` is the same placeholder: spaces inside the braces are trimmed). Tag names are letters, digits, `_` and `-`. Unknown placeholders and non-primitive values are left as written, and the adapter never throws.
 
 ```ts
 import { createIntl } from "typedintl";
@@ -99,15 +102,17 @@ intl.t("inbox", { count: "many" });
 Behavior to know about:
 
 - **Builtin styles.** `number`: `integer`, `percent`, `decimal`, `scientific`, `compact`, and number skeletons. `date` and `time`: `short`, `medium`, `long`, `full`. Add your own through `styles.number`, `styles.date` and `styles.time`.
-- **`#`** inside a plural branch is the (offset-adjusted) number, formatted for the locale.
-- **Quoting.** An apostrophe quotes `{`, `}` and `<`. Write `''` for a literal apostrophe.
+- **`#`** inside a plural branch is the (offset-adjusted) number, formatted for the locale. Inside a `select` nested in a plural it is literal text, as in formatjs.
+- **Quoting.** An apostrophe quotes `{`, `}`, `<` and `>` (and `#` inside a plural branch). Write `''` for a literal apostrophe.
+- **Time zone.** Dates and times use the host's time zone unless you set one: `createICUSyntax({ timeZone: "UTC" })` for the adapter, or `createIntl({ timeZone })` / `defineI18n({ timeZone })` per instance, which wins. A named style with its own `timeZone` keeps it. Set one on servers so the server and the browser render the same text.
+- **BigInt.** A `bigint` param is formatted exactly, with no rounding past 2^53.
 - **Errors.** `format()` throws `ICUSyntaxError` for malformed templates (an unbalanced or stray `}` always errors, as does a missing `other` case, nesting deeper than 32 levels, and unsupported argument types). `createIntl` catches it, reports `reason: "format-error"` to `onMissing`, and tries the next locale in the chain.
 - **Unsupported argument types** such as `spellout`, `duration` and `ordinal` are rejected at runtime and are also type errors, so you find out when you type the message, not when a user sees the fallback.
-- **Cache.** `cacheSize` (default 256) bounds the number of `Intl` formatter instances per adapter. Compiled templates are memoized separately.
+- **Cache.** `cacheSize` (default 4096) bounds the number of `Intl` formatter instances per adapter. Compiled templates are memoized separately (bounded; a template that fails to parse is cached too), and plural categories and `#` numbers are memoized per locale (`memoSize`, default 4096 numbers besides the counts 0-1023).
 
 ### Precompiling ICU messages
 
-Most of `typedintl/syntax/icu` is the ICU message parser (about 8.2 of its 10.8 KB gzip). If your catalogs are known at build time, parse them during the build and ship only the evaluator.
+Most of `typedintl/syntax/icu` is the ICU message parser (about 8 of its 11.5 KB gzip). If your catalogs are known at build time, parse them during the build and ship only the evaluator.
 
 **With a bundler, use the build plugin.** Your code keeps `icuSyntax` from `typedintl/syntax/icu`. Nothing is generated or committed:
 
@@ -166,7 +171,7 @@ export const compiled: ICUCompiledMessages = {
 ```ts
 // src/i18n/intl.ts
 import { createIntl } from "typedintl";
-import { createICURuntimeSyntax } from "typedintl/syntax/icu/runtime"; // 2.8 KB gzip
+import { createICURuntimeSyntax } from "typedintl/syntax/icu/runtime"; // 3.4 KB gzip
 import { compiled } from "./icu.compiled.js";
 
 const en = {
@@ -183,7 +188,7 @@ export const intl = createIntl({
 intl.t("inbox", { count: 2 }); // "2 messages", formatted without the parser
 ```
 
-Your catalogs stay the source of truth: the runtime syntax has the same id (`"icu"`) and the same parameter types as `icuSyntax`, so `t()` is still checked against your `as const` catalogs with no casts. It also takes `styles` and `cacheSize`, and formats every message exactly like `icuSyntax`.
+Your catalogs stay the source of truth: the runtime syntax has the same id (`"icu"`) and the same parameter types as `icuSyntax`, so `t()` is still checked against your `as const` catalogs with no casts. It also takes `styles`, `timeZone`, `cacheSize` and `memoSize`, and formats every message exactly like `icuSyntax`.
 
 `compiled` is `{ version, messages }`, a JSON-serializable map from template string to IR. Plain strings are not in it (they need no parsing). A `version` that does not match the installed runtime throws at creation, telling you to re-run the command.
 
@@ -259,7 +264,9 @@ Translators should receive the whole message so they can add the categories thei
 
 `i18nextSyntax()` formats `{{name}}` placeholders and picks plural variants by a numeric `count` parameter using `Intl.PluralRules`: `key_zero` (only for `0`, if present), then `key_one`, `key_two`, `key_few`, `key_many`, `key_other`, falling back to `key_other`.
 
-The base key is typed as a virtual key: with `item_one` and `item_other` in the catalog you call `t("item", { count })`. The individual `item_one` keys remain callable too.
+The base key is typed as a virtual key: with `item_one` and `item_other` in the catalog you call `t("item", { count })`, and `has("item")` is `true`. The individual `item_one` keys remain callable too. Ordinal keys (`place_ordinal_one`, `place_ordinal_two`, `place_ordinal_few`, `place_ordinal_other`) are selected with `ordinal: true`.
+
+In another locale's catalog only `_other` of a plural group is required by `LocaleShape` and `AssertLocales`: the other forms depend on that language's plural rules (Japanese has only `_other`, Russian adds `_few` and `_many`).
 
 ```ts
 import { createIntl } from "typedintl";
@@ -268,21 +275,33 @@ import { i18nextSyntax } from "typedintl/syntax/i18next";
 const en = {
   item_one: "{{count}} item in {{cart}}",
   item_other: "{{count}} items in {{cart}}",
+  place_ordinal_one: "{{count}}st",
+  place_ordinal_two: "{{count}}nd",
+  place_ordinal_few: "{{count}}rd",
+  place_ordinal_other: "{{count}}th",
   hello: "Hello {{name}}",
+  total: "Total: {{amount, currency(EUR)}}",
+  due: "Due {{when, datetime(dateStyle: short)}}",
 } as const;
 
 const intl = createIntl({
   defaultLocale: "en",
   locales: { en },
   syntax: i18nextSyntax(),
+  timeZone: "UTC",
 });
 
 intl.t("item", { count: 1, cart: "your cart" }); // "1 item in your cart"
 intl.t("item", { count: 5, cart: "your cart" }); // "5 items in your cart"
+intl.t("place", { count: 2, ordinal: true }); // "2nd"
 intl.t("hello", { name: "Ada" });
+intl.t("total", { amount: 5 }); // "Total: €5.00"
+intl.t("due", { when: new Date("2026-01-31T00:00:00Z") }); // "Due 1/31/26"
 ```
 
-i18next features beyond this (nesting `$t(...)`, context suffixes, formatting functions inside `{{value, format}}`) are not supported. Run `typedintl migrate --from i18next --to icu` to convert a catalog to ICU instead. See [Migrating](Migrating-to-typedintl).
+Formats use i18next's built-in names through `Intl`: `number` and `number(minimumFractionDigits: 2)`, `currency(EUR)` (or `currency(currency: EUR)`), and `datetime` and `datetime(dateStyle: short)` in the instance's `timeZone`. An unknown format, a `currency` without a code and a value of the wrong type leave the value unformatted.
+
+Not supported: context keys (`friend_male` with `context`), nesting with `$t(...)`, `formatParams`, the unescaped `{{- var}}` prefix and custom interpolation prefixes. Run `typedintl migrate --from i18next --to icu --out <dir>` to convert a catalog to ICU instead: it turns `_male` / `_female` keys into a `select` on `context` and reports `$t()` nesting. See [Migrating](Migrating-to-typedintl).
 
 ## Rich text
 
@@ -386,4 +405,4 @@ const intl = createIntl({
 intl.t("hi", { name: "ada" }); // "HELLO ADA"
 ```
 
-Optional members: `resolveKey(key, locale, params, has)` rewrites the key before lookup (this is how i18next plurals work) and `formatToParts` returns structured parts for rich-text providers. `format` may throw: `createIntl` catches it and reports a `format-error`.
+Optional members: `resolveKey(key, locale, params, has)` rewrites the key before lookup (this is how i18next plurals work) and `formatToParts` returns structured parts for rich-text providers. `format` and `formatToParts` receive a fourth argument, `context?: FormatContext`, with the instance's settings (`{ timeZone }` when `createIntl({ timeZone })` sets one); honor it if your syntax formats dates. `format` may throw: `createIntl` catches it and reports a `format-error`.

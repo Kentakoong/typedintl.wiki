@@ -55,7 +55,7 @@ What to know:
 
 - **Argument types are checked.** `{amount, number}` requires a `number`, `{when, date}` a `Date` or a timestamp, `{count, plural, ...}` a `number`. Passing `"19.99"` is a type error.
 - **Styles.** `number`: `integer`, `percent`, `decimal`, `scientific`, `compact`, or an ICU number skeleton such as `::currency/USD` or `::percent scale/100`. `date` and `time`: `short`, `medium`, `long`, `full`. Add your own with `styles.number`, `styles.date` and `styles.time`.
-- **Time zones.** ICU `date` and `time` arguments use the runtime's time zone. When the time zone matters (a server that renders for users elsewhere), format the value yourself with `typedintl/intl` and pass the string in, as shown [below](#combining-both).
+- **Time zones.** ICU `date` and `time` arguments (and `::` date skeletons) use the host's time zone unless you set one: `createIntl({ timeZone: "Europe/Berlin" })` or `defineI18n({ timeZone })` per instance, `createICUSyntax({ timeZone })` per adapter, or `<IntlProvider timeZone>` for a React subtree. The instance's zone wins over the adapter's, and a named style with its own `timeZone` keeps it. Set one on servers, where the host's zone is rarely the user's. For a per-call zone, format the value yourself with `typedintl/intl` and pass the string in, as shown [below](#combining-both).
 - **Currency amounts** in a message are major units (`19.99`). `money()` from `typedintl/intl` takes minor units (`1999`), which is how most APIs and databases store prices.
 
 ## Plurals per locale
@@ -88,7 +88,7 @@ intl.t("cart", { count: 22 }); // "22 produkty"
 
 ## Outside messages: `typedintl/intl`
 
-`createIntlFormatters` returns formatters bound to one locale. Each instance has its own bounded cache of `Intl` objects (`cacheSize`, default 256), so creating them per request is cheap and never leaks memory.
+`createIntlFormatters` returns formatters bound to one locale. Each instance has its own bounded cache of `Intl` objects (`cacheSize`, default 4096), so creating them per request is cheap and never leaks memory.
 
 ```ts
 import { createIntlFormatters } from "typedintl/intl";
@@ -255,7 +255,7 @@ export function RelativeTime({ date }: { date: Date }) {
 
 ## Server rendering and hydration
 
-A relative time such as "in 2 hours" differs between the server render and the browser's first render unless both use the same clock. Pass one fixed `now` to both: on the server `<IntlProvider now={Date.now()}>`, and read it with `useNow()` (without `updateInterval`) in components. The same applies to a time zone: use an explicit `timeZone` option instead of the system zone when the server and the user might disagree. See [SSR and hydration](Integrating-with-Next.js#ssr-and-hydration).
+A relative time such as "in 2 hours" differs between the server render and the browser's first render unless both use the same clock. Pass one fixed `now` to both: on the server `<IntlProvider now={Date.now()}>`, and read it with `useNow()` (without `updateInterval`) in components. The same applies to a time zone: pass an explicit `timeZone` (to `createIntl` or `defineI18n` for messages, to `createIntlFormatters` for formatters) instead of relying on the system zone when the server and the user might disagree. See [SSR and hydration](Integrating-with-Next.js#ssr-and-hydration).
 
 ## Related
 

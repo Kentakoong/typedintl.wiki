@@ -217,6 +217,8 @@ formatConformErrors(submissionError, intl.t); // { email: ["Enter a valid email.
 
 An error with `translated: true` and a `message` is final and is never run through `t` again. The first error for a path wins, and errors with an empty path become the form-level error when no other form-level error is given. `fieldMap` renames server paths: a record keyed by bracket or dot path, or a function `(dotPath, bracketPath) => string | undefined`.
 
+With an [error contract](Error-Contract#forms), `errorClient.toFormErrors<Values>(problem, { fields })` builds this payload from a decoded problem. `fields` are matched as path prefixes (`items` takes `items.0.name`); errors for other paths are listed in `unmatched` and the first of them becomes `form`, so nothing the server reported is dropped.
+
 ## Typed codes and encoding
 
 `tiError("validation.too_small", { minimum: 3 })` builds a `{ code, params }` error. With a catalog type argument it checks the code and params against the catalog:

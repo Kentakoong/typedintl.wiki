@@ -95,13 +95,14 @@ export function Terms() {
 
 ## From i18next and react-i18next
 
-Two options. **Keep your catalogs** and use `i18nextSyntax()`, or **convert to ICU** with `typedintl migrate --from i18next --to icu` and use `icuSyntax`. Start with the first, then migrate catalogs file by file.
+Two options. **Keep your catalogs** and use `i18nextSyntax()`, or **convert to ICU** with `typedintl migrate --from i18next --to icu --out <dir>` and use `icuSyntax`. Start with the first, then migrate catalogs file by file.
 
 | i18next / react-i18next                                                       | typedintl                                                                                                                                   |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `i18next.init({ lng, fallbackLng, resources })`                               | `createIntl({ defaultLocale, fallbackLocale, locales, syntax: i18nextSyntax() })`                                                           |
 | `{{name}}` interpolation                                                      | Same with `i18nextSyntax()`; `{name}` after converting to ICU or with the simple syntax.                                                    |
 | `t("item", { count })` with `item_one`, `item_other`                          | Same with `i18nextSyntax()`: the base key `item` is typed with `count: number`. In ICU: `{count, plural, one {...} other {...}}`.           |
+| `t("place", { count, ordinal: true })` with `place_ordinal_one`, …            | Same with `i18nextSyntax()`. `migrate` converts the group to `{count, selectordinal, one {...} other {...}}`.                               |
 | `useTranslation("ns")` returns `{ t, i18n }`                                  | `useTranslations("ns")` for `t`; `useLocale()` for the locale and its setter.                                                               |
 | `ns:key` namespace separator                                                  | Not supported. Use `ns.key`, or `t.scope("ns")`.                                                                                            |
 | Namespaces loaded by a backend (`i18next-http-backend`, `resourcesToBackend`) | `load(locale, namespace)` and `intl.loadNamespace(ns)`; Suspense via `useTranslations(ns, promise)`.                                        |
@@ -113,9 +114,9 @@ Two options. **Keep your catalogs** and use `i18nextSyntax()`, or **convert to I
 | `t("k", { returnObjects: true })`                                             | `t.list("k")`, `t.map("k")`, `t.scope("k")`.                                                                                                |
 | `t("k", { defaultValue })`                                                    | A catalog entry. Missing keys return the key, or `""` with `missing: "empty"`.                                                              |
 | `missingKeyHandler`, `saveMissing`                                            | `onMissing(event)`.                                                                                                                         |
-| Context suffixes (`friend_male`)                                              | ICU `select`: `{gender, select, male {...} female {...} other {...}}`.                                                                      |
-| `{{value, number}}` and other formatters                                      | ICU `{value, number}`, `{when, date, short}`.                                                                                               |
-| Nesting `$t(other.key)`                                                       | Not supported. Compose in code, or inline the text.                                                                                         |
+| Context suffixes (`friend_male`)                                              | Not supported by `i18nextSyntax()`. ICU `select`: `migrate` turns `friend_male` / `friend_female` next to `friend` into `{context, select, male {...} female {...} other {...}}`. |
+| `{{value, number}}` and other formatters                                      | `i18nextSyntax()` formats `number`, `number(minimumFractionDigits: 2)`, `currency(EUR)` and `datetime(dateStyle: short)`. In ICU: `{value, number}`, `{when, date, short}`; `migrate` converts `number`, `date`, `time` and `datetime` and drops the others with a warning. |
+| Nesting `$t(other.key)`                                                       | Not supported. Compose in code, or inline the text. `migrate` keeps it as literal text and warns.                                           |
 | `keySeparator: false` (flat keys with dots)                                   | A key containing dots that exists as a flat property is found first, then the dotted path.                                                  |
 | `i18next-parser` key extraction                                               | `typedintl check` (`undefined-key`, `unused-key`).                                                                                          |
 
@@ -169,11 +170,14 @@ export const App = () => (
 );
 ```
 
-`i18nextSyntax()` formats `{{name}}` placeholders and plural keys only. It has no rich text: tags in an i18next message are returned as written, and the types do not offer tag renderers. For messages that used `<Trans>`, convert the catalog to ICU (or use the simple syntax) so tags become typed renderers:
+`i18nextSyntax()` formats `{{name}}` placeholders (with the formats above) and plural and ordinal keys. It has no rich text: tags in an i18next message are returned as written, and the types do not offer tag renderers. For messages that used `<Trans>`, convert the catalog to ICU (or use the simple syntax) so tags become typed renderers. Preview first, then write a copy; `--out` keeps the `{lng}/{ns}.json` layout:
 
 ```bash
-typedintl migrate --from i18next --to icu --in locales
+typedintl migrate --from i18next --to icu --in locales --out locales-icu --dry-run
+typedintl migrate --from i18next --to icu --in locales --out locales-icu
 ```
+
+Every converted message is checked with the ICU parser, and anything lossy (a dropped format, a renamed `{{user.name}}` placeholder, `$t()` nesting) is listed as a warning. See [`typedintl migrate`](CLI-Reference#typedintl-migrate).
 
 ## From react-intl (FormatJS)
 

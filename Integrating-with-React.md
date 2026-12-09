@@ -77,11 +77,12 @@ export function App() {
 
 ## Provider props
 
-| Prop     | Purpose                                                                                                                                                                                                                                                                                       |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `intl`   | The instance (only on the unbound `IntlProvider`; `createReactIntl` binds it for you).                                                                                                                                                                                                        |
-| `locale` | Controlled locale. The subtree renders in it from the first render, including server rendering and hydration. After mount the provider calls `intl.setLocale(locale)` so the instance catches up. Load failures are never thrown; they are logged with `console.error` in development builds. |
-| `now`    | A fixed "current time" returned by `useNow()`, so server and client render the same relative dates.                                                                                                                                                                                           |
+| Prop       | Purpose                                                                                                                                                                                                                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `intl`     | The instance (only on the unbound `IntlProvider`; `createReactIntl` binds it for you).                                                                                                                                                                                                        |
+| `locale`   | Controlled locale. The subtree renders in it from the first render, including server rendering and hydration. After mount the provider calls `intl.setLocale(locale)` so the instance catches up. Load failures are never thrown; they are logged with `console.error` in development builds. |
+| `now`      | A fixed "current time" returned by `useNow()`, so server and client render the same relative dates.                                                                                                                                                                                           |
+| `timeZone` | IANA time zone of dates formatted in messages in this subtree (ICU `{d, date}` and `{t, time}`, i18next `datetime`), over the instance's `timeZone`. Without one, dates use the host's zone, which differs between the server and the browser; pass the same zone on both sides.              |
 
 ```tsx
 import { IntlProvider } from "./i18n";
@@ -96,7 +97,11 @@ export function Page({
   children: React.ReactNode;
 }) {
   return (
-    <IntlProvider locale={params.locale} now={requestTime}>
+    <IntlProvider
+      locale={params.locale}
+      now={requestTime}
+      timeZone="Europe/Paris"
+    >
       {children}
     </IntlProvider>
   );
@@ -112,7 +117,7 @@ When `locale` differs from the instance's active locale, the provider renders th
 - After mount the shared instance switches with `setLocale` and the provider stops pinning. Nothing re-renders in the old locale in between, so there is no flash.
 - Rendering never mutates the instance. A module-level instance shared by concurrent server requests stays on its initial locale.
 
-The pinned render can only show catalogs that are already in memory. With a lazy `load`, preload the locale before rendering on the server (for example `await intl.preloadLocale(locale)`). Until it loads, keys fall back along the chain.
+The pinned render can only show catalogs that are already in memory. With a lazy `load`, preload the locale before rendering on the server (for example `await intl.preloadLocale(locale)`, which also loads the lazy locales of its fallback chain: `fr` for `fr-CA`, `fallbackLocale`, the default locale). Until it loads, keys fall back along the chain.
 
 Once the instance has reached the controlled locale, a later `setLocale()` from `useLocale()` takes effect and holds until the `locale` prop changes again.
 
@@ -124,7 +129,7 @@ The context value is `IntlContextValue = { intl, now }`. Read it only if you bui
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `useTranslations()`          | The typed `t` function. Its identity is stable across unrelated re-renders and changes only when output can change (locale switch, namespace loaded), so it is safe in dependency arrays and as a prop of memoized children. |
 | `useTranslations(ns)`        | `t` scoped to the namespace `ns`; only the keys under `ns` type-check.                                                                                                                                                       |
-| `useTranslations(promise)`   | Suspends until the promise settles (React 19 `use`), for example `intl.loadNamespace("checkout")`.                                                                                                                           |
+| `useTranslations(promise)`   | Suspends until the promise settles (React 19 `use`), for example `intl.loadNamespace("checkout")`. Throws on React 18.                                                                                                       |
 | `useLocale()`                | `[locale, setLocale]`.                                                                                                                                                                                                       |
 | `useOnLocaleChange(cb)`      | Runs `cb(locale)` after each change of the rendered locale is committed, including a new controlled `locale`. It does not run on mount or on namespace loads. The latest `cb` is always used, so it need not be memoized.    |
 | `useNow({ updateInterval })` | The provider's `now` (hydration safe), or the mount time. With `updateInterval` in ms it re-renders with a fresh `Date` on that interval.                                                                                    |
@@ -176,7 +181,7 @@ export function Terms() {
 
 ## Lazy namespaces and Suspense
 
-Pass a promise to suspend until a namespace is loaded. This needs React 19's `use`. On React 18 the promise is ignored, so load the namespace before rendering.
+Pass a promise to suspend until a namespace is loaded. This needs React 19's `use`: on React 18, `useTranslations(promise)` throws `[typedintl] useTranslations(promise) needs React 19`, so load the namespace before rendering and call `useTranslations("checkout")` without it. Loading a namespace also loads it for the lazy locales of the fallback chain, so a key missing in `fr` falls back to loaded text.
 
 ```tsx
 import { createIntl } from "typedintl";

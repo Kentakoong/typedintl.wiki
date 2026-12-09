@@ -102,7 +102,7 @@ typedintl does its work in the type system, so very large catalogs cost compile 
 2. **Scope `t`.** `t.scope("checkout")`, `useTranslations("checkout")` and `getTranslations("checkout")` check keys against one subtree instead of the whole catalog union.
 3. **Keep catalogs shallow and messages simple.** The number of leaf paths and the length of ICU messages drive the cost. Split giant `plural` and `select` messages as described above.
 4. **Split catalogs by feature** and combine them with `composeCatalogs`. This keeps files manageable; if one default catalog is truly huge, scoping (step 2) is what keeps individual call sites cheap.
-5. **Use a current TypeScript.** The library is verified on TypeScript 5.6 through 7.0; newer compilers are generally faster at large unions.
+5. **Use a current TypeScript.** The library needs TypeScript 5.4 or newer (CI type-checks it with 5.4 and 7.0); newer compilers are generally faster at large unions.
 6. **Avoid `msg(selector)` with very large catalogs.** Its type is a union over every leaf path. Prefer `msg("key", params)` there; the descriptor is still checked when you call `t(descriptor)`.
 
 If a single call reports "Type instantiation is excessively deep and possibly infinite", scope that call (step 2) or simplify the message it targets.
@@ -112,7 +112,7 @@ If a single call reports "Type instantiation is excessively deep and possibly in
 | Message                                                                         | Cause and fix                                                                                                                                                                                                                       |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `[typedintl] Unknown locale "xx"`                                               | `setLocale` called with a locale that is not in `locales` (or has no catalog and no `load`).                                                                                                                                        |
-| `[typedintl] Missing <IntlProvider>`                                            | A React hook ran outside a provider. Wrap the tree, and in Next.js use the client wrapper from [Next.js](Integrating-with-Next.js).                                                                                                   |
+| `[typedintl] Missing <IntlProvider>`                                            | A React hook ran outside a provider. Wrap the tree, and in Next.js use the client wrapper from [Next.js](Integrating-with-Next.js).                                                                                                 |
 | `setRequestLocale() called outside a React Server Component request scope`      | You called it in a route handler, Server Action or script. Use `runWithLocale(locale, fn)` from `typedintl/server`.                                                                                                                 |
 | `setRequestLocale("x") conflicts with the enclosing runWithLocale("y") scope`   | Two different locales for one request. Pass the right one to `runWithLocale`.                                                                                                                                                       |
 | `useTranslations is a client API; use it in a "use client" component`           | A client-only export (`useTranslations`, `useLocale`, `IntlProvider`, `T`, ...) ran in the React Server Components graph. Use `await getTranslations()` / `await getLocale()` there, or move the code into a `"use client"` module. |
@@ -123,6 +123,26 @@ If a single call reports "Type instantiation is excessively deep and possibly in
 | `Maximum ICU nesting depth (32) exceeded`, `Unexpected '}'`                     | Malformed ICU message; fix the catalog string.                                                                                                                                                                                      |
 | `Compiled ICU messages have IR version 2, but this typedintl runtime expects 1` | `createICURuntimeSyntax` got output of `typedintl compile` from a different typedintl version. Install matching versions of `typedintl` and `@typedintl/cli`, then re-run `typedintl compile`.                                      |
 | A key is returned instead of text                                               | The key is missing from the whole fallback chain. Check `onMissing`, or run `typedintl check`.                                                                                                                                      |
+| `[typedintl] useTranslations(promise) needs React 19`                           | `useTranslations(promise)` suspends with React 19's `use`, which React 18 lacks. Await the promise in a loader or effect and call `useTranslations()` without it, or upgrade React.                                                 |
+| Client Components render the default locale on the server in Next.js            | A lazily loaded locale is not in the client bundle during SSR. Pass `messages={await getMessages()}` to the `IntlProvider` in the `[locale]` layout. See [Next.js](Integrating-with-Next.js).                                       |
+| A TanStack Start server function runs in the default locale                     | Server functions do not see the page URL. Add `localeFunctionMiddleware(i18n)` to them; it sends the client's locale in the `x-typedintl-locale` header. See [TanStack Start](Integrating-with-TanStack-Start).                     |
+| Dates differ between the server render and the browser (hydration warning)      | The server and the browser format in different time zones. Pass one `timeZone` to `createIntl` / `defineI18n` (or `createICUSyntax`), or `<IntlProvider timeZone>` in React.                                                        |
+
+## Error contract
+
+**`errors.validation.greater_than.message is missing (code validation.greater_than)` from `errorMessages`.** The `validationCodes` preset includes `validation.greater_than`, `validation.less_than`, `validation.min_date` and `validation.max_date` (exclusive number bounds and date bounds from Zod and Valibot). Add a message for each to every locale's errors catalog; `min_date` and `max_date` receive the bound as a formatted date string (`{min}`, `{max}`).
+
+**`problems.validation` is not callable (typed `never`).** It maps schema issues onto the preset's codes, so it exists only when the registry `extends` `validationCodes`. Add the preset, or build field errors with `problems.field(...)`.
+
+## CLI
+
+| Message                                                                                | Cause and fix                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Invalid config …: unknown key "x"; valid keys: …` (exit 2)                            | A JSON config has a key the CLI does not know, often a typo (the message suggests the closest key). Keys of `rules` must be rule IDs: `unknown rule "x"; valid rules: …`.       |
+| `Pass --out <dir> to write migrated catalogs to a directory, or --in-place …` (exit 2) | `migrate` writes only where asked: pass `--out <dir>`, `--in-place` (with `--to icu` it overwrites the inputs), or `--dry-run` to preview.                                      |
+| `source-parse-error`                                                                   | A source file has a syntax error, so its translation calls were not all checked. Fix the file; `.js`, `.mjs` and `.cjs` files are parsed as JSX.                                |
+| `dynamic-key` (info)                                                                   | A key or namespace is computed at runtime, so `check` cannot verify it. List its prefix in `dynamicPrefixes` or its keys in `ignoreUnused`. See [CLI reference](CLI-Reference). |
+| Imported translations are missing                                                      | `typedintl import` leaves untranslated and fuzzy entries out so the fallback locale and `check` still see the gap. Pass `--include-fuzzy` or `--source-fallback` to keep them.  |
 
 ## Module and compiler setup
 

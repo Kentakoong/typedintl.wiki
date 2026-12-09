@@ -283,8 +283,9 @@ Details:
 - `createRfc9457Adapter({ typeMap: { "https://api.example.com/probs/out-of-credit": "billing.out_of_credit" } })` pins a problem type to a code. `type` URIs longer than 2048 characters are ignored.
 - `fields` payloads can be arrays (`[{ path | field | name, code, message | reason, params }]`) or records (`{ "items[0].name": "message" | { code, message, params } }`). Paths are parsed with `parseFieldPath`, which rejects unsafe segments such as `__proto__`.
 - Unknown input falls through every adapter and ends up as `errors.unknown`.
+- With an [error contract](Error-Contract), `createErrorClient` passes its registry to the adapters. `grpcWebAdapter` then converts `ErrorInfo.metadata` strings to the declared param types (`"3"` to `3` for numeric params, `"true"` to `true` for booleans) and resolves a `reason` that is not a registry code as `<domain>.<reason in lower case>` when that is one (`ErrorInfo.domain: "auth"`, `reason: "EXPIRED"` gives `auth.expired`). The resolver passes no registry, so params stay strings there.
 
-Write your own adapter by implementing `ErrorWireAdapter`: an object with `parse(rawError)` that returns a `NormalizedError` or `undefined`. `parse` receives the raw, untrusted value as `unknown`, so it must check the shape itself; an adapter typed for a narrower input (`ErrorWireAdapter<LegacyError>`) is rejected by `createErrorResolver`.
+Write your own adapter by implementing `ErrorWireAdapter`: an object with `parse(rawError, context?)` that returns a `NormalizedError` or `undefined`. `parse` receives the raw, untrusted value as `unknown`, so it must check the shape itself; an adapter typed for a narrower input (`ErrorWireAdapter<LegacyError>`) is rejected by `createErrorResolver`. `context` is `{ registry }` when an error client calls the adapter and `undefined` in the resolver. A throwing adapter is skipped, and the next one tries.
 
 ```ts
 import type { ErrorWireAdapter } from "typedintl/errors";

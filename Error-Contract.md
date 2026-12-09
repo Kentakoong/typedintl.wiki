@@ -43,7 +43,7 @@ export type ApiErrors = typeof apiErrors;
 
 Each code has a `status` (an HTTP error status from 400 to 599, required unless `origin` is `"client"`), a `surface` (`toast`, `field`, `form` or `screen` by default; `toast` when omitted), an `origin` (`server`, `client` or `both`; `server` by default), `retryable`, `safeDetails` and `params`. Params are required unless you call `.optional()`.
 
-`extends: [validationCodes]` adds the validation preset: `validation.{failed, required, min, max, min_length, max_length, length, one_of, format, type}` and `request.{malformed, not_found, body_too_large}`. The transport codes `network.offline`, `network.timeout`, `network.aborted`, `response.invalid` and `internal.unexpected` are always merged in.
+`extends: [validationCodes]` adds the validation preset: `validation.{failed, required, min, max, greater_than, less_than, min_date, max_date, min_length, max_length, length, one_of, format, type}` and `request.{malformed, not_found, body_too_large}`. The transport codes `network.offline`, `network.timeout`, `network.aborted`, `response.invalid` and `internal.unexpected` are always merged in. Own codes win over `extends`; when two parents define a code or enum differently, the first parent wins and the development-time validation reports the collision.
 
 ### Naming rules
 
@@ -53,7 +53,7 @@ Each code has a `status` (an HTTP error status from 400 to 599, required unless 
 - `enums`, `generic`, `support` and `fields` are reserved first segments (they are catalog sections).
 - A code listed in `retired` can never be defined again. Codes are never renamed: retire the old one and add a new one.
 
-At the offending code, these are type errors: uppercase letters, a missing or undeclared domain, reserved segments, a segment that does not start with a letter, more than 4 segments, retired reuse, a missing `status`, a `surface` outside the registry's `surfaces`, and a `p.object()` param outside a list. Two rules are runtime only: the no-prefix rule, and characters outside `[a-z0-9_]` other than common punctuation. `defineErrors` validates the whole registry in development (`process.env.NODE_ENV` is not `"production"`) and throws a `TypeError` listing every issue. Production builds drop the validator, and so does a browser without a bundler (there is no `process`). Pass `defineErrors(registry, { validate: false })` to skip it. To validate anywhere else, in a test or at server start-up, call `assertValidRegistry(registry)`. `validateRegistry(json)` runs the same checks on a JSON registry.
+At the offending code, these are type errors: uppercase letters, a missing or undeclared domain, reserved segments, a segment that does not start with a letter, more than 4 segments, retired reuse, a missing `status`, a `surface` outside the registry's `surfaces`, and a `p.object()` param outside a list. Two rules are runtime only: the no-prefix rule, and characters outside `[a-z0-9_]` other than common punctuation. `defineErrors` validates the whole registry in development (`process.env.NODE_ENV` is not `"production"`) and throws a `TypeError` listing every issue. Production builds drop the validator, and so does a browser without a bundler (there is no `process`). Pass `defineErrors(registry, { validate: false })` to skip it. To validate anywhere else, in a test or at server start-up, call `assertValidRegistry(registry)`. `validateRegistry(json)` runs the same checks on a JSON registry, and rejects unknown fields at every level, as the JSON Schema does.
 
 The registry `name` is sent in the `Typedintl-Contract` header and written into generated code, so it must match `^[A-Za-z0-9@][A-Za-z0-9@._/-]*$` (for example `example-api` or `@acme/api`). `typeBase` must be an absolute URI, such as `https://errors.example.com/` or `urn:acme:errors:`.
 
@@ -114,6 +114,10 @@ export const errors = errorMessages(
     required: { message: "Required." },
     min: { message: "Must be at least {min, number}." },
     max: { message: "Must be at most {max, number}." },
+    greater_than: { message: "Must be greater than {min, number}." },
+    less_than: { message: "Must be less than {max, number}." },
+    min_date: { message: "Must be {min} or later." },
+    max_date: { message: "Must be {max} or earlier." },
     min_length: {
       message:
         "Must be at least {min, plural, one {# character} other {# characters}}.",
@@ -205,7 +209,7 @@ export async function handleSignup(request: Request): Promise<Response> {
 
 - `problem(code, params, options?)` returns a throwable `ProblemError`. The params argument is required exactly when the code has required params, and each param is typed. A code without params takes none (`{}` or `undefined`). `options` takes `detail`, `retryAfter`, `cause` and `fields`, typed as the registry's field problems.
 - Only declared params are sent. `problem("auth.email_taken", user)` sends `email`, never `user.passwordHash`, and list items keep only their declared fields. In development, `onInternal` gets a `TypeError` naming the params that were dropped.
-- `field(path, code, params)` builds an `errors[]` entry for a code whose surface is `field`. `validation(input)` wraps Standard Schema issues (mapped through the same Zod table the client uses) or field problems in `validation.failed`.
+- `field(path, code, params)` builds an `errors[]` entry for a code whose surface is `field`. `validation(input)` wraps Standard Schema issues (mapped through the same Zod table the client uses) or field problems in `validation.failed`. It needs the `validationCodes` preset: without `validation.failed` in the registry, `problems.validation` is typed `never`.
 - `toBody(error)` / `toResponse(error)` never throw. Unknown errors, problems from other registries, client-origin codes (a server never sends `network.*` or other `origin: "client"` codes; `problem()` and `field()` reject them at the type level) and problems that cannot be encoded become `internal.unexpected` (500) without leaking their message. A problem cannot be encoded when its params do not match their declared types (this catches `as any` and JavaScript callers), when its body is not serializable, or when a callback throws. `onInternal` receives the cause with the request id. It is called once for every 5xx response: `internal.unexpected` and any registered 5xx code you throw (it then receives the `ProblemError`, whose `cause` is the underlying error). The generated Go (`OnInternal`) and Python (`on_internal`) runtimes call their hook for the same responses. `validateParams: false` skips the param check.
 - `isProblem(error)` narrows to the registry's problems: after `error.problem.code === "credits.plan"`, `error.problem.params` is typed.
 
@@ -216,7 +220,7 @@ The wire document is RFC 9457 plus a few members:
   "type": "https://errors.example.com/validation.failed",
   "title": "Validation failed",
   "status": 422,
-  "instance": "urn:example-api:request:req_01JD",
+  "instance": "urn:typedintl:example-api:request:req_01JD",
   "code": "validation.failed",
   "errors": [
     { "field": "email", "code": "auth.email_taken", "params": { "email": "taken@example.com" } }
@@ -227,6 +231,8 @@ The wire document is RFC 9457 plus a few members:
 ```
 
 A top-level problem (`problems.problem(code, params)`) has the same members, with its own `type`, `status`, `code` and `params` and no `errors`.
+
+`instance` is `urn:typedintl:<name>:request:<requestId>`, with the registry name and the request id percent-encoded (`encodeURIComponent`), so it is a valid URN whatever they contain; the Go and Python runtimes build the same string. `requestId` and `instance` are sent when the `requestId` option returns an id, and every 5xx response has them: without an id, a `req_…` id is generated.
 
 Headers:
 
@@ -334,14 +340,18 @@ export async function buyCredits(): Promise<string | undefined> {
 | `degraded` | Registry code, but a required param is missing or ill-typed  | `errors.<code>.title`, else `generic`       |
 | `unknown`  | The code is not in the registry (or there is none)           | `generic.client` / `server` / `network`     |
 
-Decode rules: unknown extra params are dropped. Only problems the client decoded itself are trusted. A response body or a `ProblemError` payload shaped like a decoded problem (`kind: "known"`) is decoded again, and so is an object passed straight to `message()`, `present()` or `toFormErrors()`. An unknown enum value does not degrade; it is kept, reported through `onIssue`, and labeled with `errors.enums.<enum>._other`. A fetch `TypeError` becomes `network.offline`, `AbortError` becomes `network.aborted` (presented as `"silent"`), `TimeoutError` becomes `network.timeout`, a non-JSON body becomes `response.invalid`, and a 5xx that does not decode to a registry code becomes `internal.unexpected`. `supportText` (`errors.support` with `{id}`) is set for 5xx, unknown and `internal.unexpected` problems; the id is the request id, or a generated `c_…` reference.
+Decode rules: unknown extra params are dropped. Only problems the client decoded itself are trusted. A response body or a `ProblemError` payload shaped like a decoded problem (`kind: "known"`) is decoded again, and so is an object passed straight to `message()`, `present()` or `toFormErrors()`. An unknown enum value does not degrade; it is kept, reported through `onIssue`, and labeled with `errors.enums.<enum>._other`. A fetch `TypeError` becomes `network.offline`, `AbortError` becomes `network.aborted` (presented as `"silent"`), `TimeoutError` becomes `network.timeout`, and a 5xx that does not decode to a registry code becomes `internal.unexpected`. An empty or non-JSON error body (a proxy's HTML page, say) decodes like a body nothing reads: `unknown` with the response's status for a 4xx, `internal.unexpected` for a 5xx. `response.invalid` is only for an unreadable body on a status that is not an error. `supportText` (`errors.support` with `{id}`) is set for 5xx, unknown and `internal.unexpected` problems; the id is the request id, or a generated `c_…` reference.
+
+`retryable` comes from the wire, else from the registry's default for the code. When neither applies (an unknown code, or a 5xx that did not decode), it is `true` only for 408, 425, 429, 502, 503 and 504. A `Retry-After` header (seconds or an HTTP date) fills `retryAfterSeconds` when the body has no `retryAfter`.
+
+`errorClient.from(error)` on a `ProblemError` from `problems.problem()` in the same process (an SSR loader, an error boundary) decodes the document `toBody` would send, so it gives the same problem as the network response would: undeclared params dropped, `detail` only when allowed. A throwing `onIssue` or `supportId` callback never breaks decoding.
 
 `onIssue` reports `unknown-code`, `invalid-params`, `unknown-enum-value`, `missing-message` and `contract-skew` (the server's `Typedintl-Contract` header differs from the client registry).
 
 Problems are plain JSON. `problemSerializer` carries a `ProblemError` across SSR boundaries, such as TanStack Start's `createSerializationAdapter` or Next server actions:
 
 - A problem from `problems.problem()` serializes to the same sanitized document `toBody` sends: declared params only, `detail` only when allowed, and `internal.unexpected` when it cannot be encoded.
-- A problem the client decoded serializes to its decoded fields.
+- A problem the client decoded serializes to its decoded fields, so it decodes to the same kind (`known`, `degraded` or `unknown`) on the other side.
 - Any other `ProblemError` serializes to `internal.unexpected`.
 
 The restored error holds that document as untrusted data. `errorClient.from(error)` decodes it through the registry again.
@@ -399,7 +409,7 @@ The client code is only bundled when you pass `errors`, so apps without an error
 
 ## Forms
 
-`errorClient.toFormErrors(problem)` returns the `ApiErrorPayload` the form helpers already understand. Field errors keep their registry code and JSON params, untranslated. Pass the client's registry-aware translator, `errorClient.t`, to the helpers: it formats params by their declared type on every render, so server errors re-translate when the locale changes.
+`errorClient.toFormErrors(problem)` returns the `ApiErrorPayload` the form helpers already understand, plus `unmatched`. Field errors keep their registry code and JSON params, untranslated. Pass the client's registry-aware translator, `errorClient.t`, to the helpers: it formats params by their declared type on every render, so server errors re-translate when the locale changes.
 
 ```ts
 // client/signup.ts
@@ -443,15 +453,15 @@ export const renderFieldError = (
 ): string => formatFieldError(error, errorClient.t);
 ```
 
-- `fieldMap` renames server paths; with `fields`, errors for paths the form does not have go to the form banner.
-- `createZodV4ErrorMap({ registry })` and `problems.validation(issues)` share one table (`too_small` on a string becomes `validation.min_length { min, unit }`, `invalid_format` becomes `validation.format { format }`, and so on), so a client that skipped validation gets the same codes from the server. Client and server messages live under `errors.validation.*`; the separate `validation.*` namespace is no longer needed.
+- `fieldMap` renames server paths. `fields` lists the form's fields, matched as whole-segment prefixes (`items` takes `items.0.name` and `items[0].name`). Errors for other paths go to `unmatched`, in order and with their paths, and the first of them also becomes the form-level error for the banner. `toFormErrors<SignupValues>(problem, { fields: ["email"] })` checks the names against the form's values type.
+- `createZodV4ErrorMap({ registry })` and `problems.validation(issues)` share one table (`too_small` on a string becomes `validation.min_length { min, unit }`, an exclusive number bound (`gt`, `lt`) `validation.greater_than` / `less_than`, a date bound `validation.min_date` / `max_date`, `invalid_format` becomes `validation.format { format }`, and so on; the full table is in the [reference](Errors-Reference#mapissuetocodeissue-iscode)), so a client that skipped validation gets the same codes from the server. Client and server messages live under `errors.validation.*`; there is no separate `validation.*` namespace.
 - `tiError(registry, code, params)` types a refinement's code and params from the registry.
 - A plain `intl.t` also finds `errors.<code>.message`, which is enough for messages whose params are numbers and strings.
 
 ## Sharing the contract
 
 - **Monorepo or package**: export the registry module (`contract/errors.ts`) and import it on both sides.
-- **JSON for other repos and languages**: `typedintl gen errors --lang json --registry contract/errors.ts --out errors.registry.json` writes the canonical projection (sorted keys, defaults filled in, transport codes included) against the JSON Schema `typedintl/errors-registry@1` shipped in `typedintl/schema/errors-registry-1.json`. Add `--public` to strip descriptions, owners, extensions and codes marked `"visibility": "internal"`, for example to serve `/.well-known/errors.registry.json`. `toRegistryJson()` does the same at runtime.
+- **JSON for other repos and languages**: `typedintl gen errors --lang json --registry contract/errors.ts --out errors.registry.json` writes the canonical projection (sorted keys and sets in code-unit order, defaults filled in, transport codes included) against the JSON Schema `typedintl/errors-registry@1` shipped in `typedintl/schema/errors-registry-1.json`. Add `--public` to strip descriptions, owners, extensions, codes marked `"visibility": "internal"` (and the domains and enums only they use), deprecation and retirement reasons, and `replacedBy` links to internal codes, for example to serve `/.well-known/errors.registry.json`. `toRegistryJson()` does the same at runtime.
 - **JSON-first projects** (another language owns the registry): TypeScript cannot import JSON with literal types, so generate a data module:
 
 ```sh
@@ -485,14 +495,16 @@ A Go or Python service generates its code the same way: `--gen go:internal/apier
 }
 ```
 
-Commit all three files. `sha256` is the contract hash (`registryHash`): the registry's canonical JSON (sorted keys, defaults filled in) without documentation (`title`, `description` at every depth, domain `owner`, `extensions`), so it changes exactly when the wire contract does. The generated Go, Python and TypeScript files carry the same hash in their `Contract:` header. To update, run `typedintl contract pull` again: without `--from` it reads the source from the lock. Use `#<tag>:<path>` to pin a git tag, for example `#v1.3.0:contract/errors.registry.json`. Git sources need `git` on the `PATH`. Paths must stay inside the workspace root unless you pass `--allow-outside-root`, and no output is ever written through a symlink. HTTPS fetches follow redirects only to `https`, stop at 10 MB and time out after 30 seconds.
+Commit all three files. `sha256` is the contract hash (`registryHash`): the registry's canonical JSON (keys and sets sorted in code-unit order, independent of the machine's locale; defaults filled in) without documentation (`title`, `description` at every depth, domain `owner`, `extensions`), so it changes exactly when the wire contract does. The generated Go, Python and TypeScript files carry the same hash in their `Contract:` header. To update, run `typedintl contract pull` again: without `--from` it reads the source from the lock. Use `#<tag>:<path>` to pin a git tag, for example `#v1.3.0:contract/errors.registry.json`. Git sources need `git` on the `PATH`. Paths must stay inside the workspace root unless you pass `--allow-outside-root`, and no output is ever written through a symlink. HTTPS fetches follow redirects only to `https`, stop at 10 MB and time out after 30 seconds.
 
-`typedintl contract check` is the CI gate on the consumer side. It fails (exit 1) when the vendored file no longer matches the lock (edited by hand), when a file one of the lock's `targets` generates is missing, stale or edited, or the lock's `generated` list does not match what the targets produce, and when the source's contract hash has moved on (documentation-only differences are listed as information and do not fail). The source is `--against <source>`, or the lock's `source` when that is a local path that exists. Network sources (`https://`, `git+https://`) are never fetched implicitly, so pass them with `--against`:
+`typedintl contract check` is the CI gate on the consumer side. It fails (exit 1) when the vendored file no longer matches the lock (edited by hand), when a file one of the lock's `targets` generates is missing, stale or edited, or the lock's `generated` list does not match what the targets produce, and when the source's contract hash has moved on with a classified change or a new version (documentation-only differences are listed as information and do not fail, and an upstream that only reorders sets or keys is not drift). The source is `--against <source>`, or the lock's `source` when that is a local path that exists. Network sources (`https://`, `git+https://`) are never fetched implicitly, so pass them with `--against`:
 
 ```sh
 typedintl contract check --format github
 typedintl contract check --against https://api.example.com/.well-known/errors.registry.json
 ```
+
+Without `contract`, `typedintl gen errors --check --out <file>` does the same check for one generated file: it writes nothing and exits 1 when the file (or, for Go, a runtime file next to it) is missing or differs from what would be generated.
 
 `examples/api-contract` runs `contract pull --from src/errors.ts` to write its JSON and lock, and `contract check` (which compares with `src/errors.ts`, the lock's source) in `pnpm check`. `examples/go-api` pulls that JSON with `--gen go:…` and runs `contract check` too.
 
@@ -532,9 +544,18 @@ typedintl import-registry --from mirai-v3 contracts/registry/errors/registry.pub
 - `origin: "auth"` becomes `server`, with the original kept in `extensions["x-mirai"].origin`. Client codes drop their `status: 0`.
 - `since` keeps mirai's month format (`"2026-10"`). Retired codes (plain strings) become `{ code }`.
 - `legacyNumericCodes` and `detail` templates move to `extensions["x-mirai"]`, keyed by code, for a legacy envelope adapter. Unknown fields are kept there too, with a warning.
-- mirai's `"version": 3` is the schema version, so pass the contract version with `--contract-version`.
+- Param types with no typedintl equivalent become `string`, with the original kept in `extensions["x-mirai"].paramTypes[code][param]`. `uuid`, `ulid`, `email`, `url` and `uri` map silently; any other type is reported as a warning.
+- mirai's `"version": 3` is the schema version. The contract version is `--contract-version`, else the registry's `contractVersion` field, else `registryVersion`, else `1.0.0` with a warning (then every import looks like `1.0.0` and `contract diff --require-bump` cannot see a bump).
 
 The result is validated before it is written. Then generate TypeScript with `gen errors --lang ts`, point `errors.registry` at it in `typedintl.config.ts`, and gate later changes with `contract diff --require-bump`.
+
+`contract pull`, `contract check` and `contract diff` also read a mirai registry directly. `--from-format` sets the format of `--from`, `--against` and the diff inputs: `auto` (the default) converts a registry whose `"version"` is the number `3`, `typedintl` never converts, and `mirai-v3` always does (and fails on anything else). A pull from a mirai source records `"sourceFormat": "mirai-v3"` in the lock, and the vendored file is the converted, canonical registry:
+
+```sh
+typedintl contract pull --from-format mirai-v3 \
+  --from git+https://github.com/acme/mirai.git#contracts/registry.public.json \
+  --gen ts:src/errors.registry.ts
+```
 
 ## Checking catalogs in CI
 

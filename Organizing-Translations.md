@@ -357,6 +357,7 @@ Rules to design around:
 - **With `defineI18n`, `glob()` builds this loader for you.** `load: glob(import.meta.glob(["./locales/*/*.ts", "!./locales/en/**"]))` loads each locale and namespace by path. Leave the default locale out of the glob, because its barrel is already bundled as `messages`; otherwise Vite reports the dynamic imports as ineffective. `glob()` skips those modules at runtime either way. See [`glob`](Core-Reference#globmodules-options).
 - **A catalog module loaded this way needs a `default` export** (JSON modules already have one). Only the default export is merged.
 - **JSON needs an import attribute outside bundlers.** Node ESM (server rendering, tests, scripts) rejects `import("./x.json")` without `{ with: { type: "json" } }`. Alternatively, write the lazily loaded catalogs as `.ts` modules with a default export.
+- **The whole fallback chain loads.** `setLocale("fr-CA")`, `preloadLocale` and `loadNamespace` also load the lazy catalogs of `fr`, `fallbackLocale` and `defaultLocale`, so fallbacks work as soon as the call resolves.
 - **Concurrency and failure.** Concurrent loads of the same locale or namespace share one request, the latest `setLocale` wins, and a failed load rejects and is retried by the next call.
 - **Do the loading before rendering.** In React, call `loadNamespace` in a route loader or pass its promise to `useTranslations(namespace, promise)` to suspend, see [React](Integrating-with-React). In Next.js and Node servers, `await` it in the layout or request handler. See the framework guides in the [docs index](Home#integrations).
 
@@ -452,7 +453,7 @@ export function labelFor(untrustedKey: string): string {
 }
 ```
 
-For keys that stay dynamic, tell the CLI which prefixes are built at runtime so they are not reported as unused: `"dynamicPrefixes": ["status.", "role."]`. See [CLI](CLI-Reference#configuration).
+`typedintl check` resolves what it can: both branches of `t(open ? "menu.close" : "menu.open")`, `const` keys, and the static lead of a template (`` t(`status.${code}`) `` marks every `status.*` key as used). A key it cannot resolve at all, or a `useTranslations(ns)` with a variable namespace, is reported as `dynamic-key` (info) and not checked. For those, tell the CLI which prefixes are built at runtime so they are not reported as unused: `"dynamicPrefixes": ["status.", "role."]`. See [CLI](CLI-Reference#rules).
 
 ## Working with translators
 
@@ -460,10 +461,12 @@ Translators and translation management systems (TMS) work with exports, not with
 
 ```bash
 # Source strings and a work file for one target language (XLIFF carries the source text).
+# Keys of en.json that fr.json lacks are exported untranslated, so translators see them.
 typedintl export --format xliff --locale fr --default-locale en \
   --source locales/en.json --in locales/fr.json --out fr.xlf
 
 # After translation, bring it back; keys keep their nesting.
+# Untranslated and fuzzy entries are left out (and listed) unless you opt in.
 typedintl import --format xliff --in fr.xlf --out locales/fr.json
 
 # Then verify the result like any other change.
@@ -481,11 +484,13 @@ Practical advice:
 
 - The **default locale is the source**. Keep it in code (or JSON) under review and send only changed strings to translators.
 - Translators edit ICU syntax. Keep messages translatable: whole sentences, plurals and selects inside one message, no concatenation. `icu-parity` then catches a translator dropping `{count}` or a tag.
-- The CLI reads **JSON** for export and import. If the default locale is a TypeScript catalog, export from a JSON copy, or keep every locale as JSON and use `typedintl migrate --from json --to ts` to generate typed modules from it in CI.
+- The CLI reads **JSON** for export and import. If the default locale is a TypeScript catalog, export from a JSON copy, or keep every locale as JSON and use `typedintl migrate --from json --to ts --out <dir>` to generate typed modules from it in CI.
+- Export with `--source` so new keys reach translators: they appear as empty PO entries (`msgstr ""`) or XLIFF targets with `state="needs-translation"`.
+- `import` never turns a gap into a translation. An empty PO `msgstr`, an XLIFF unit without a usable `<target>` (or in a `new` / `needs-*` state) and a fuzzy entry (PO `#, fuzzy`, XLIFF `needs-review-*`) are left out and listed, so the key stays missing: the runtime falls back to another locale and `typedintl check` reports `missing-key`. Pass `--include-fuzzy` to accept fuzzy entries, or `--source-fallback` to fill gaps with the source text.
 - Run `typedintl check` on the pull request that imports translations. A missing key, an unknown placeholder or a missing plural category fails the build before it ships. See [CI](CI).
 
 ## Precompiling ICU for production
 
-The ICU parser is most of the size of `typedintl/syntax/icu`. With Vite or Next.js, the build plugins (`typedintl()` from `@typedintl/cli/vite`, `withTypedintl()` from `@typedintl/cli/next`) precompile every catalog module, TypeScript or JSON, as it is bundled and drop the parser, with nothing generated on disk. Without them, because your catalogs are known at build time, parse them once with `typedintl compile` and ship only the 2.7 KB evaluator (`createICURuntimeSyntax` from `typedintl/syntax/icu/runtime`). `t()` keeps the same types. Add `typedintl compile` before your build, and `typedintl compile --check` in CI so a catalog edit without recompilation fails the build.
+The ICU parser is most of the size of `typedintl/syntax/icu`. With Vite or Next.js, the build plugins (`typedintl()` from `@typedintl/cli/vite`, `withTypedintl()` from `@typedintl/cli/next`) precompile every catalog module, TypeScript or JSON, as it is bundled and drop the parser, with nothing generated on disk. Without them, because your catalogs are known at build time, parse them once with `typedintl compile` and ship only the 3.4 KB evaluator (`createICURuntimeSyntax` from `typedintl/syntax/icu/runtime`). `t()` keeps the same types. Add `typedintl compile` before your build, and `typedintl compile --check` in CI so a catalog edit without recompilation fails the build.
 
 Messages that come from outside your repository (a TMS delivering strings at runtime) are not in the compiled map, so either recompile when they change or pass `parse: parseICU` as a fallback. The full walk-through is in [Message syntax](Message-Syntax#precompiling-icu-messages) and [CI](CI#keep-precompiled-icu-messages-fresh).

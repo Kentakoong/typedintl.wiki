@@ -48,7 +48,7 @@ import {
 | `createZodV4ErrorMap(options?)`     | A Zod v4 `$ZodErrorMap` for `z.config({ customError })` or per-schema `error`. With `options.t` it translates immediately; otherwise it encodes for live retranslation. |
 | `createZodMiniErrorMap(options?)`   | The same for `zod/mini`.                                                                                                                                                |
 
-`ErrorMapOptions` is `IssueMapOptions` plus `t?: FormTranslator`.
+`ErrorMapOptions` is `IssueMapOptions` plus `t?: FormTranslator` and `registry?`. With an [error contract](Error-Contract) `registry`, issues map onto its codes through the table `problems.validation()` uses on the server (`validation.min_length`, `validation.greater_than`, `validation.min_date`, ...; see [`mapIssueToCode`](Errors-Reference#mapissuetocodeissue-iscode)), and a custom issue may carry a registry code through `tiError(registry, code, params)`.
 
 ```ts
 import { createZodV4ErrorMap, formatError } from "typedintl/forms";

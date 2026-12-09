@@ -66,8 +66,8 @@ status, headers, body = errors.problem_response(
 It never raises and returns:
 
 - `headers`: `Content-Type: application/problem+json`, `Typedintl-Contract: <name>@<version>` (pass `contract_header=False` to drop it), and `Retry-After` when the problem has a retry delay.
-- `body`: a JSON-ready dict with `type`, `title`, `status`, `instance`, `code`, `params`, `errors`, `requestId`, `retryable`, `retryAfter` and `detail`, in the profile of [the error contract guide](Error-Contract). `detail` is sent only for safe codes below 500 and only when not empty. `title` falls back to the code when the registry has no title or an empty one.
-- `internal.unexpected` (500) for any exception that is not a `Problem`, and for a problem whose params are not valid wire values: `None`, NaN, or an integer beyond 2^53-1. The cause goes to `on_internal` and is never sent. `on_internal` is called once for every 5xx response, so it also receives a registered 5xx problem you raise (its `cause`, or the problem itself). TypeScript's `onInternal` and Go's `OnInternal` are called for the same responses.
+- `body`: a JSON-ready dict with `type`, `title`, `status`, `instance`, `code`, `params`, `errors`, `requestId`, `retryable`, `retryAfter` and `detail`, in the profile of [the error contract guide](Error-Contract). `detail` is sent only for safe codes below 500 and only when not empty. `title` falls back to the code when the registry has no title or an empty one. `instance` and `requestId` are sent when there is a request id; every 5xx gets a generated one when `request_id` is not set. `instance` is `urn:typedintl:<name>:request:<id>` with both parts percent-encoded as JavaScript's `encodeURIComponent` does, the same string `createProblems` and the Go runtime send.
+- `internal.unexpected` (500) for any exception that is not a `Problem`, and for a problem whose params are not valid wire values: `None`, NaN, or an integer beyond 2^53-1. The cause goes to `on_internal` with the response's request id and is never sent; an exception raised by `on_internal` is ignored. `on_internal` is called once for every 5xx response, so it also receives a registered 5xx problem you raise (its `cause`, or the problem itself). TypeScript's `onInternal` and Go's `OnInternal` are called for the same responses.
 
 `to_problem_document(exc, ...)` returns only the body.
 
@@ -151,11 +151,10 @@ Registry names never break the module: an enum `none`, `exception` or `value_err
 
 ## Regenerate and check for drift
 
-Commit the module and regenerate it when the contract changes. In CI, regenerate, fail on a diff and type-check:
+Commit the module and regenerate it when the contract changes. In CI, check it with `--check` (it writes nothing and exits 1 when the module is missing or differs from what would be generated) and type-check it:
 
 ```bash
-npx @typedintl/cli gen errors --lang py --registry errors.registry.json --out app/api_errors.py
-git diff --exit-code -- app/api_errors.py
+npx @typedintl/cli gen errors --lang py --registry errors.registry.json --out app/api_errors.py --check
 mypy --strict app/api_errors.py
 ```
 

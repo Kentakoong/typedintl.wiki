@@ -7,7 +7,7 @@
 | `typedintl migrate`         | Convert i18next, next-intl or plain JSON catalogs to ICU, and optionally to `as const` TypeScript modules.    |
 | `typedintl export`          | Export a JSON catalog to JSON, PO or XLIFF for translation management systems.                                |
 | `typedintl import`          | Import a translated PO, XLIFF or JSON file back into a JSON catalog.                                          |
-| `typedintl gen`             | Project an error registry to canonical JSON, or JSON to a typed TypeScript data module.                       |
+| `typedintl gen`             | Project an error registry to canonical JSON, a typed TypeScript data module, a Go package or a Python module. |
 | `typedintl contract`        | Vendor an error registry with a lock (`pull`), check it for drift in CI (`check`), classify changes (`diff`). |
 | `typedintl import-registry` | Convert a registry from another format (mirai schema v3) to `typedintl/errors-registry@1`.                    |
 
@@ -28,8 +28,8 @@ Global flags: `-v, --version`, `-h, --help` and `--allow-outside-root` (see [Tru
 | Code | Meaning                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `0`  | Success (`check` found no errors, and no warnings when `--fail-on-warnings` is set).                                                                                                                                                                                                                                                                                                                                |
-| `1`  | `check` reported errors (or warnings with `--fail-on-warnings`), or **no source files matched** and `--allow-empty` was not given. `compile` found invalid ICU or an unparsable catalog, or `compile --check` found missing or stale output. `contract check` found drift, `contract diff` a forbidden change or (with `--require-bump`) a too-small bump, `contract pull` / `import-registry` an invalid registry. |
-| `2`  | Usage or runtime error: unknown command or option, bad option value, invalid config file, unreadable file.                                                                                                                                                                                                                                                                                                          |
+| `1`  | `check` reported errors (or warnings with `--fail-on-warnings`), or **no source files matched** and `--allow-empty` was not given. `compile` found invalid ICU or an unparsable catalog, or `compile --check` found missing or stale output. `gen errors` found an invalid registry, or `gen errors --check` missing or stale output. `contract check` found drift, `contract diff` a forbidden change or (with `--require-bump`) a too-small bump, `contract pull` / `import-registry` an invalid registry. |
+| `2`  | Usage or runtime error: unknown command or option, bad option value, invalid config file (including an unknown key or rule ID), unreadable file, `migrate` without `--out`, `--in-place` or `--dry-run`.                                                                                                                                                                                                             |
 
 An unparsable catalog does not abort `check`: it is reported as an `invalid-catalog` error with its path and position, and the other catalogs are still checked.
 
@@ -50,6 +50,7 @@ typedintl check [options]
 | `--allow-empty`         | off                                                     | Do not fail when no source files match `include`.             |
 | `--verbose`             | off                                                     | Print debug lines to stderr (worker pool use, fallbacks).     |
 | `--render-errors`       | off                                                     | Render every error code in every locale (see below).          |
+| `--path-prefix <dir>`   | from `GITHUB_WORKSPACE`, else none                      | Prefix `github` and `sarif` paths with the project root relative to the repository root. See [Output formats](#output-formats). |
 
 **No files matched is a failure.** If the `include` patterns match nothing (a typo in a glob, a wrong `--cwd`), `check` exits 1 instead of passing silently, because nothing was checked. Pass `--allow-empty` for packages that legitimately have no source files, such as a catalogs-only package. The same condition is reported as the `no-files` rule.
 
@@ -63,6 +64,8 @@ Each rule has a default severity that you can override in `rules`.
 | `extra-key`                       | warning | A key in another locale that the default locale does not have (an orphan).                                                                                                                                                |
 | `undefined-key`                   | error   | Source code uses a key that the default locale catalog does not define.                                                                                                                                                   |
 | `unused-key`                      | warning | A key in the default catalog that no source file references (and no dynamic prefix covers).                                                                                                                               |
+| `dynamic-key`                     | info    | A translation call whose key cannot be resolved statically (no static key and no static prefix), or whose translator's namespace is not static (`useTranslations(ns)` with a variable `ns`). The call is not checked; list its prefix in `dynamicPrefixes` or its keys in `ignoreUnused`. |
+| `duplicate-key`                   | error   | A catalog defines the same key twice for a locale: a duplicate JSON key, a dotted key next to the nested one (`"a.b"` and `{ a: { b } }`), or two files for one namespace. Reported at both definitions; the later one wins at runtime. |
 | `icu-syntax`                      | error   | A message that is not valid ICU MessageFormat (when `syntax` is `icu`).                                                                                                                                                   |
 | `icu-parity`                      | error   | A translation whose placeholders or tags differ from the default locale's message.                                                                                                                                        |
 | `plural-completeness`             | warning | A `plural` or `selectordinal` (or i18next `_one`/`_other` key group) that lacks a CLDR category the locale needs, such as `many` for French. An error when `other` itself is missing. A `rules` override applies to both. |
@@ -71,6 +74,7 @@ Each rule has a default severity that you can override in `rules`.
 | `unknown-param`                   | warning | Such a call passes a param the default-locale message does not use (often a typo).                                                                                                                                        |
 | `hardcoded-text`                  | warning | Human-facing text written directly in JSX or UI props instead of a catalog.                                                                                                                                               |
 | `invalid-catalog`                 | error   | A catalog file that cannot be parsed (invalid JSON or TypeScript). Its messages are skipped; the rest of the run continues. A UTF-8 BOM is accepted.                                                                      |
+| `source-parse-error`              | error   | A source file has a syntax error, so its translation calls were not (all) checked. Fix the file, or exclude it.                                                                                                          |
 | `no-files`                        | warning | No source files matched `include`. (Also makes the exit code 1, unless `--allow-empty`.)                                                                                                                                  |
 | `error-message-missing`           | error   | With `errors.registry`: an error code (transport codes excepted) without `<namespace>.<code>.message` in a locale.                                                                                                        |
 | `error-message-orphan`            | warning | With `errors.registry`: a message under the error namespace for a code that is not in the registry.                                                                                                                       |
@@ -86,7 +90,17 @@ Each rule has a default severity that you can override in `rules`.
 
 **Rendering error messages** (`--render-errors`). With `errors.registry` configured, every code that has a message is rendered in every locale through the real runtime: `createIntl` with your catalogs and `syntax`, then `createErrorClient(registry).present()`, with a sample value for each param synthesized from its type (integer `3`, number `2.5`, string `"sample"`, the first enum value, two-item lists, `2026-09-30T16:59:59Z`, `2026-09-30`, 90 seconds, 1 MiB, `{ amountMinor: 123456, currency: "USD" }`). It catches what static checks miss, such as an apostrophe that escapes a placeholder in ICU (`'{max}'`). Findings are reported as `error-render-failed`.
 
-The scanner recognizes calls such as `t("key")`, `t(($) => $.a.b)`, `t.list`, `t.map`, `t.match`, `t.scope("ns")`, `msg("key")`, `useTranslations("ns")` and `getTranslations("ns")`, and the same forms on any object's `t` member: `intl.t("key")`, `i18n.t("key")`, `intl.t.scope("ns")("key")`, `intl.t.list("key")`. `t.scope`, `useTranslations` and `getTranslations` establish namespace scopes that prefix later keys. Simple aliases are followed: `const translate = intl.t`, `const nav = intl.t.scope("nav")` and destructuring (`const { t } = intl`, `const { t: tr } = useI18n()`). For your own wrappers, list them in `translationFunctions`, as names (`"translate"`) or member paths (`"i18n.translate"`). It also reads `<T id="key" />` with a literal `id`. Keys built at runtime cannot be resolved; cover those with `dynamicPrefixes`.
+The scanner recognizes calls such as `t("key")`, `t(($) => $.a.b)`, `t.list`, `t.map`, `t.match`, `t.scope("ns")`, `msg("key")`, `useTranslations("ns")`, `getTranslations("ns")` and `getTranslations({ locale, namespace: "ns" })`, and the same forms on any object's `t` member: `intl.t("key")`, `i18n.t("key")`, `intl.t.scope("ns")("key")`, `intl.t.list("key")`. `t.scope`, `useTranslations` and `getTranslations` establish namespace scopes that prefix later keys (`useTranslations(intl.loadNamespace("ns"))` is root-scoped). Simple aliases are followed: `const translate = intl.t`, `const nav = intl.t.scope("nav")` and destructuring (`const { t } = intl`, `const { t: tr } = useI18n()`). For your own wrappers, list them in `translationFunctions`, as names (`"translate"`) or member paths (`"i18n.translate"`). It also reads `<T id="key" />` with a literal `id`.
+
+`.js`, `.mjs` and `.cjs` files are parsed as JSX (React templates put JSX in `.js` files); `.cjs` also allows a top-level `return`. A file with a syntax error is reported as `source-parse-error`, since its calls may not all have been seen.
+
+Keys and namespaces are resolved when their value is known statically:
+
+- a string literal, a template literal without expressions, a `+` concatenation of static parts, or a `const` bound to one (`const key = "nav.home"; t(key)`);
+- every branch of a conditional or logical expression: `t(open ? "menu.close" : "menu.open")` uses both keys, `t(label ?? "fallback")` and `t(a || "b")` use the static side, `t(c && "key")` the right side;
+- `messagesOf()` views: `const m = messagesOf(t)` (or of a scoped translator), then `m.home.title()`, `m.status(404)` and a node read without a call (`<Menu labels={m.nav} />`, which uses everything below it). A computed segment (`m.errors[code]`) makes its path a dynamic prefix. Passing the whole view around (`f(m)`) or destructuring it (`const { home } = m`) is not followed.
+
+A template or concatenation with a static lead (`` t(`status.${code}`) ``) records that lead as a dynamic prefix, so keys under it are not reported unused. A key with no static key or prefix is not checked and is reported as `dynamic-key` (info), and so is `useTranslations(ns)` or `getTranslations({ namespace: ns })` with a namespace that is not static: calls through that translator are not checked (nor are calls through `t.scope(ns)` with a dynamic `ns`). Cover those keys with `dynamicPrefixes` or `ignoreUnused`; `// typedintl-ignore-next-line` above the call silences the finding.
 
 **Call-site params** (`missing-param`, `unknown-param`). TypeScript checks params against `as const` TypeScript catalogs, but a JSON import widens every message to `string`, so it cannot. The CLI fills that gap: when a key is a literal and the params argument is absent or a plain object literal, the param names are compared with the placeholders of the default-locale message:
 
@@ -115,7 +129,9 @@ export default defineConfig({
 });
 ```
 
-The CLI imports it with Node's built-in type stripping, so it needs Node.js 22.18 or newer and erasable TypeScript only (no `enum`, `namespace` or parameter properties). On older Node, the CLI exits with an error suggesting `typedintl.config.json`. In a JSON config, `defaultLocale` still defaults to `"en"`. (The runtime library and the CLI with a JSON config need only Node.js 22.12.)
+The CLI imports it with Node's built-in type stripping, so it needs Node.js 22.18 or newer and erasable TypeScript only (no `enum`, `namespace` or parameter properties). On older Node, the CLI exits with an error suggesting `typedintl.config.json`. (The runtime library and the CLI with a JSON config need only Node.js 22.12.)
+
+**The defaults differ by file type, on purpose.** A TypeScript or JavaScript config follows `defineI18n`: the default locale is the first of `locales` and the syntax is `"simple"`. A JSON config, or no config at all, defaults to `defaultLocale: "en"` and `syntax: "icu"`. Keys of a TypeScript config that the CLI does not read (messages, loaders, persistence) are ignored, since TypeScript already checks their names.
 
 A TypeScript `errors.registry` module is loaded the same way, with the same limits: relative imports need their extension (`./codes.ts`, not `./codes`), and TypeScript cannot be imported from `node_modules`. The CLI says so when an import fails. Otherwise point `errors.registry` at a `.json` registry (`typedintl gen errors --lang json`).
 
@@ -146,7 +162,7 @@ The JSON form:
 
 | Key                                      | Default                                         | Description                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `defaultLocale`                          | `"en"`                                          | The reference locale. Other locales are compared against it.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `defaultLocale`                          | `"en"` (the first of `locales` in a `typedintl.config.ts`) | The reference locale. Other locales are compared against it.                                                                                                                                                                                                                                                                                                                                                                                    |
 | `locales`                                | discovered from catalog paths                   | Locales to expect. Add this to catch a locale whose catalog file is missing entirely.                                                                                                                                                                                                                                                                                                                                                           |
 | `catalogs`                               | `["locales/**/*.{json,ts,mts,js,mjs}"]`         | A `{locale}/{namespace}` pattern (`"src/i18n/locales/{locale}/{namespace}.ts"`, `"locales/{locale}.json"`), glob patterns, or a map `{ "en": "locales/en.json", "fr": ["a.json", "b.json"] }` from locale to files. In a pattern, `{locale}` must come before `{namespace}`, and `index` files in the namespace position are excluded.                                                                                                          |
 | `errors`                                 | none                                            | Error contract: `{ "registry": "contract/errors.ts", "namespace": "errors" }`. `registry` is a `.json` registry or a module exporting a `defineErrors` registry (`.ts` is imported with type stripping). With it, keys of the `namespace` section (default `"errors"`) are matched against the registry instead of the source, and the `error-*` rules run. See [Checking catalogs in CI](Error-Contract#checking-catalogs-in-ci). |
@@ -163,12 +179,16 @@ The JSON form:
 | `failOnWarnings`                         | `false`                                         | Same as `--fail-on-warnings`.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `workers`                                | `true`                                          | `true`, `false`, or a number of worker threads. Workers are used from 500 source files up (below that, starting threads costs more than it saves); the default pool is one thread per CPU minus one, at most 8.                                                                                                                                                                                                                                 |
 | `compileOut`                             | `"src/i18n/icu.compiled.ts"`                    | Output of `typedintl compile` (`.ts`, `.mts`, `.cts`, `.js` or `.mjs`).                                                                                                                                                                                                                                                                                                                                                                         |
-| `rules`                                  | none                                            | Per-rule severity overrides, taking precedence over `duplicateSeverity` and `hardcodedSeverity`.                                                                                                                                                                                                                                                                                                                                                |
+| `rules`                                  | none                                            | Per-rule severity overrides, keyed by rule ID (see [Rules](#rules)), taking precedence over `duplicateSeverity` and `hardcodedSeverity`.                                                                                                                                                                                                                                                                                                                                                |
 
-The file is validated (a UTF-8 BOM is accepted). An unknown severity, a wrong type or a JSON syntax error exits with code 2 and prints one line per problem:
+`$schema` is accepted and ignored, for editors.
+
+The file is validated (a UTF-8 BOM is accepted). An unknown severity, a wrong type or a JSON syntax error exits with code 2 and prints one line per problem. A JSON config rejects unknown keys (top level and inside `errors`), so a typo such as `ignoreUnsed` fails instead of being dropped; `rules` keys must be rule IDs in every config, TypeScript included. Each unknown name comes with a suggestion and the list of valid names:
 
 ```text
 [typedintl] Invalid config typedintl.config.json: rules.unused-key: expected one of "off" | "info" | "warning" | "error"
+[typedintl] Invalid config typedintl.config.json: (root): unknown key "ignoreUnsed" (did you mean "ignoreUnused"?); valid keys: …
+[typedintl] Invalid config typedintl.config.json: rules: unknown rule "missing-keys" (did you mean "missing-key"?); valid rules: …
 ```
 
 Source discovery follows symlinked files and directories as long as their target stays inside the project root (symlinks pointing outside it are skipped with a warning). `node_modules`, `.git` and framework caches (`.next`, `.turbo`, `.svelte-kit`, …) are skipped at any depth; `dist`, `build`, `out` and `coverage` only directly under the project root, so `src/**/build` is still scanned.
@@ -186,7 +206,9 @@ The config and the registry must resolve, through symlinks, inside the workspace
 - **`pretty`** prints one line per diagnostic, `SEVERITY file:line:col (rule) message`, and a summary.
 - **`json`** prints the full result: `diagnostics`, `errors`, `warnings`, `infos`, `passed` and `stats`.
 - **`github`** prints GitHub Actions workflow commands (`::error file=...`), so findings become annotations on the pull request diff.
-- **`sarif`** prints a SARIF 2.1.0 log for GitHub code scanning. See [CI](CI).
+- **`sarif`** prints a SARIF 2.1.0 log for GitHub code scanning. Result URIs are relative to the `%SRCROOT%` base, which the log declares as the repository root (with its `file://` URI when it is known). See [CI](CI).
+
+Findings carry paths relative to the project root (`--cwd`), but GitHub resolves annotation and SARIF paths against the repository root. So `github` and `sarif` prefix each path with the project's directory: `--path-prefix <dir>` when given, otherwise, under GitHub Actions, the project root relative to `GITHUB_WORKSPACE` (no prefix when the project is outside it), otherwise none. In a monorepo job that runs `typedintl check --cwd apps/web`, annotations therefore point at `apps/web/src/...` without extra flags; outside GitHub Actions pass `--path-prefix apps/web`. `pretty` and `json` keep project-relative paths.
 
 ## `typedintl compile`
 
@@ -241,25 +263,38 @@ Under Vitest (`VITEST` set, or Vite's `mode` is `test`), the Vite plugin still p
 
 ## `typedintl migrate`
 
-Convert catalogs in place or into another directory. JSON in, JSON or TypeScript out.
+Convert catalogs into another directory or in place. JSON in, JSON or TypeScript out. The command writes only where you say: pass `--out <dir>`, `--in-place`, or `--dry-run` to preview (without one of them it exits 2).
 
 ```bash
-typedintl migrate --from i18next --to icu --in locales --dry-run
+typedintl migrate --from i18next --to icu --in locales --out locales-icu --dry-run
+typedintl migrate --from i18next --to icu --in locales --out locales-icu
 typedintl migrate --from json --to ts --in locales --out src/locales
 ```
 
-| Option                 | Default                 | Description                                            |
-| ---------------------- | ----------------------- | ------------------------------------------------------ |
-| `--from <source>`      | required                | `i18next`, `next-intl` or `json`.                      |
-| `--to <target>`        | `icu` (`ts` for `json`) | `icu` writes `.json`; `ts` writes `as const` modules.  |
-| `--in <path>`          | `locales/**/*.json`     | A `.json` file or a directory of them.                 |
-| `--out <dir>`          | rewrite in place        | Output directory.                                      |
-| `--default-locale <l>` | config `defaultLocale`  | The locale that other `.ts` modules are typed against. |
-| `--dry-run`            | off                     | Print the planned changes without writing.             |
+| Option                 | Default                       | Description                                                                                                         |
+| ---------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `--from <source>`      | required                      | `i18next`, `next-intl` or `json`.                                                                                   |
+| `--to <target>`        | `icu` (`ts` for `json`)       | `icu` writes `.json`; `ts` writes `as const` modules.                                                               |
+| `--in <path>`          | `locales/**/*.json`           | A `.json` file or a directory of them.                                                                              |
+| `--out <dir>`          | none                          | Output directory. Paths below the input directory are kept: `locales/en/common.json` becomes `<dir>/en/common.json`. |
+| `--in-place`           | off                           | Write next to the inputs instead. With `--to icu` this overwrites the input JSON. Not combinable with `--out`.      |
+| `--default-locale <l>` | config `defaultLocale`, `en`  | The locale that other `.ts` modules are typed against.                                                              |
+| `--dry-run`            | off                           | Print the planned changes without writing.                                                                          |
+| `--cwd <dir>`          | current directory             | Project root.                                                                                                       |
 
-What it converts from i18next: `{{name}}` and the unescaped `{{- name}}` become `{name}`; `{{x, number}}`, `{{d, date}}`, `{{d, time}}` and `{{d, datetime}}` become `{x, number}` / `{d, date}` / `{d, time}`, and other formats (`currency(EUR)`, custom formatters) are dropped with a warning. ICU argument names cannot contain `.` or `-`, so `{{user.name}}` becomes `{user_name}`, with a warning listing each rename (pass the new name at call sites). Plural groups: `item_one` / `item_other` key groups become one ICU `plural` message (`item: "{count, plural, one {...} other {...}}"`), using the first placeholder found as the count variable and `count` otherwise. next-intl messages are already ICU and are carried over, as are arrays and nested objects.
+What it converts from i18next:
 
-With `--to ts` the default locale becomes `export const en = {...} as const;` and every other locale becomes `export const fr = {...} as const satisfies LocaleShape<typeof en>;`, which gives you parity checking from the compiler. Review the output: features that have no ICU equivalent (i18next nesting `$t(...)`, context suffixes) are not converted. See [Migrating](Migrating-to-typedintl).
+- `{{name}}` and the unescaped `{{- name}}` become `{name}`. `{{x, number}}`, `{{d, date}}`, `{{d, time}}` and `{{d, datetime}}` become `{x, number}` / `{d, date}` / `{d, time}` / `{d, date}`; other formats (`currency(EUR)`, `relativetime`, custom formatters) are dropped with a warning. ICU argument names cannot contain `.` or `-`, so `{{user.name}}` becomes `{user_name}`, with a warning listing each rename (pass the new name at call sites).
+- Plural groups: `item_one` / `item_other` (and `_zero`, `_two`, `_few`, `_many`) become one message under the base key, `item: "{count, plural, one {...} other {...}}"`. The selector is always `count`, as in i18next.
+- Ordinal groups: `place_ordinal_one` / `place_ordinal_other` become `{count, selectordinal, ...}` under `place`.
+- Context variants: `friend_male` / `friend_female` next to a plain `friend` become `friend: "{context, select, male {...} female {...} other {...}}"`, with the base message as `other`.
+- When a plain key already uses the base name, the group is written to `<base>_ordinal` or `<base>_context` instead, with a warning.
+- Literal `'`, `{` and `}` (and `#` inside plural branches) are escaped for ICU.
+- Nesting (`$t(other.key)`) has no ICU equivalent: it is kept as literal text and reported as a warning.
+
+Every i18next and next-intl result is parsed as ICU; a message that does not parse is reported as a warning. next-intl messages are already ICU and are carried over, as are arrays and nested objects.
+
+With `--to ts` the default locale becomes `export const en = {...} as const;` and every other locale becomes `export const fr = {...} as const satisfies LocaleShape<typeof en>;`, which gives you parity checking from the compiler. The locale of each module comes from the `{lng}` directory (`locales/{lng}/{ns}.json`) or the file name (`locales/{lng}.json`). Two inputs that would be written to the same output file are an error, before anything is written. Review the warnings. See [Migrating](Migrating-to-typedintl).
 
 ## `typedintl export` and `import`
 
@@ -277,22 +312,26 @@ typedintl import --format po --in fr.po --out locales/fr.json
 | `-f, --format`         | `po`                   | `json`, `po` or `xliff`.                             |
 | `-l, --locale`         | config `defaultLocale` | Locale of the catalog.                               |
 | `--default-locale <l>` | config `defaultLocale` | Source locale written into XLIFF.                    |
-| `--source <file>`      | none                   | Source-language catalog JSON, for reference strings. |
+| `--source <file>`      | none                   | Source-language catalog JSON: reference strings (XLIFF `<source>`, a PO `#. source:` comment), and its keys that the catalog lacks are exported untranslated (PO `msgstr ""`, XLIFF `<target state="needs-translation">`). |
 | `--out <file>`         | stdout                 | Write to a file.                                     |
 
-| Import option  | Default  | Description                                               |
-| -------------- | -------- | --------------------------------------------------------- |
-| `--in <file>`  | required | PO, XLIFF or JSON file to import.                         |
-| `-f, --format` | `po`     | `json`, `po` or `xliff`.                                  |
-| `--flat`       | off      | Output flat dotted keys instead of restoring the nesting. |
-| `--out <file>` | stdout   | Write to a file.                                          |
+| Import option       | Default  | Description                                                                                                          |
+| ------------------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
+| `--in <file>`       | required | PO, XLIFF or JSON file to import.                                                                                    |
+| `-f, --format`      | `po`     | `json`, `po` or `xliff`.                                                                                             |
+| `--flat`            | off      | Output flat dotted keys instead of restoring the nesting.                                                            |
+| `--include-fuzzy`   | off      | Import PO `#, fuzzy` and XLIFF `needs-review-*` entries as translated.                                               |
+| `--source-fallback` | off      | Fill untranslated (and skipped fuzzy) entries with their source text (XLIFF `<source>`, PO `#. source:` comment).    |
+| `--out <file>`      | stdout   | Write to a file.                                                                                                     |
+
+`import` never turns a gap into a translation. Untranslated entries (PO `msgstr ""`; XLIFF units with no or an empty `<target>`, or the state `new`, `needs-translation`, `needs-adaptation` or `needs-l10n`) and fuzzy entries are left out of the catalog and listed in a warning, so a missing translation stays visible to `typedintl check` (`missing-key`) and falls back to another locale at runtime instead of showing an empty or source-language string. Opt in with `--include-fuzzy` and `--source-fallback`.
 
 The workflow around these two commands is described in [Working with translators](Organizing-Translations#working-with-translators). PO output is escaped (a newline in a message cannot start a new PO entry), and XLIFF is built and parsed with a real XML library.
 
 ## `typedintl gen errors`
 
 ```bash
-typedintl gen errors --lang <ts|json|go|py> --registry <file> [--out <file>] [--public] [options]
+typedintl gen errors --lang <ts|json|go|py> --registry <file> [--out <file>] [--public] [--check] [options]
 ```
 
 Projects an [error registry](Error-Contract) (schema `typedintl/errors-registry@1`). The registry is validated first; on issues the command prints one `<file>: <path>: <problem>` line per issue, writes nothing and exits 1.
@@ -310,6 +349,7 @@ The Go, Python and TypeScript headers name the contract and its contract hash (`
 | `--registry <file>` | required                  | A `.json` registry, or a module (`.ts`, `.mts`, `.js`, `.mjs`) exporting one from `defineErrors`. |
 | `--out <file>`      | stdout                    | Write to a file. Required for `--lang go`, whose runtime files go next to it.                     |
 | `--public`          | off                       | Strip descriptions, owners, extensions and codes marked `"visibility": "internal"`.               |
+| `--check`           | off                       | Write nothing; exit 1 when `--out` (or a Go runtime file next to it) is missing or differs from what would be generated (line endings ignored). Needs `--out`. For CI. |
 | `--name <id>`       | `apiErrors`               | Name of the generated constant (`--lang ts`).                                                     |
 | `--package <name>`  | `apierrors`               | Go package name (`--lang go`).                                                                    |
 | `--export <name>`   | the first registry export | Export to read from a module registry.                                                            |
@@ -320,14 +360,15 @@ typedintl gen errors --lang json --public --registry src/contract/errors.ts --ou
 typedintl gen errors --lang ts --registry errors.registry.json --out src/errors.registry.ts
 typedintl gen errors --lang go --package apierrors --registry errors.registry.json --out internal/apierrors/errors_gen.go
 typedintl gen errors --lang py --registry errors.registry.json --out app/api_errors.py
+typedintl gen errors --lang go --registry errors.registry.json --out internal/apierrors/errors_gen.go --check
 ```
 
 ## `typedintl contract`
 
 ```bash
-typedintl contract pull [--from <src>] [--out <file>] [--lock <file>] [--gen <lang>:<file>]
-typedintl contract check [--out <file>] [--lock <file>] [--against <src>] [--format <format>]
-typedintl contract diff <old> <new> [--require-bump] [--format <format>]
+typedintl contract pull [--from <src>] [--from-format <f>] [--out <file>] [--lock <file>] [--gen <lang>:<file>]
+typedintl contract check [--out <file>] [--lock <file>] [--against <src>] [--from-format <f>] [--format <format>]
+typedintl contract diff <old> <new> [--from-format <f>] [--require-bump] [--format <format>]
 ```
 
 Keeps a copy of another repository's [error registry](Error-Contract#sharing-the-contract) in sync. A source (`--from`, `--against`, and the two `diff` arguments) is one of:
@@ -335,6 +376,8 @@ Keeps a copy of another repository's [error registry](Error-Contract#sharing-the
 - a path: a `.json` registry is copied byte for byte; a module registry (`.ts`, `.mts`, `.js`, `.mjs`) is written as its canonical projection. Paths resolve inside the workspace root unless `--allow-outside-root` is given.
 - an `https://` URL, for example a backend's `/.well-known/errors.registry.json`. Redirects are followed only to `https`, the body is limited to 10 MB, a request times out after 30 seconds, and URLs with credentials are refused (they would end up in the lock).
 - `git+https://<host>/<repo>.git#<path>` or `#<ref>:<path>` (a branch or tag). The file is read from a shallow, sparse clone into a temporary directory, so `git` must be on the `PATH`; private repositories use your git credential helper.
+
+A source may also be a mirai schema v3 `registry.public.json`. `--from-format` sets the format of `--from`, `--against` and the `diff` inputs: `auto` (the default) converts a source whose numeric `"version"` is `3` the way [`import-registry --from mirai-v3`](#typedintl-import-registry) does, `mirai-v3` requires one, and `typedintl` reads the source as a canonical registry. The conversion's warnings are printed, and the vendored file is the converted canonical registry.
 
 **`pull`** reads the source, validates it (nothing is written when it has issues; exit 1), writes it to `--out`, generates every `--gen` target from it (`ts:<file>` runs `gen errors --lang ts`, `json:<file>` `--lang json`, `go:<file>[,package=<name>]` `--lang go --out <file>` with the package name (default `apierrors`), `py:<file>` `--lang py`) and writes the lock. Without `--from`, it pulls again from the lock's `source`.
 
@@ -351,6 +394,8 @@ Keeps a copy of another repository's [error registry](Error-Contract#sharing-the
 }
 ```
 
+A lock pulled from a converted mirai source also records `"sourceFormat": "mirai-v3"`.
+
 `sha256` is the contract hash (`registryHash`): the canonical JSON of the registry (sorted keys, defaults filled in) without documentation: `title`, `description` (at every depth), domain `owner` and `extensions`. Generated Go, Python and TypeScript headers carry the same hash. `targets` records each `--gen` target (`lang`, `out`, Go `package`). `generated` holds the SHA-256 of each generated file, including the Go runtime files (`problem.go`, `problem_strict.go`, `problem_release.go`) written next to a `go:` target.
 
 Every write (here and in every other command) goes to a temporary file that is renamed over the target. A target that is a symlink, or that resolves outside the workspace root through a symlinked directory, is refused before anything is written.
@@ -366,6 +411,7 @@ Every write (here and in every other command) goes to a temporary file that is r
 | `--lock <file>`       | `errors.registry.lock.json` | Lock file (`pull`, `check`).                                                                                      |
 | `--gen <lang>:<file>` | none                        | Generate `ts`, `json`, `go` (`go:<file>,package=<name>`) or `py` from the vendored registry; repeatable (`pull`). |
 | `--against <src>`     | the lock's local `source`   | Compare the vendored registry with a source (`check`). URLs are only fetched when passed here.                    |
+| `--from-format <f>`   | `auto`                      | `auto`, `typedintl` or `mirai-v3`: the format of `--from`, `--against` and the `diff` inputs.                    |
 | `--require-bump`      | off                         | Enforce the version bump (`diff`).                                                                                |
 | `-f, --format <f>`    | `pretty`                    | `pretty`, `json` or `github` (workflow annotations).                                                              |
 | `--cwd <dir>`         | current directory           | Project root.                                                                                                     |
@@ -375,6 +421,7 @@ typedintl contract pull --from https://api.example.com/.well-known/errors.regist
 typedintl contract pull --from ../api/errors.registry.json --gen go:internal/apierrors/errors_gen.go,package=apierrors
 typedintl contract check --format github
 typedintl contract check --against https://api.example.com/.well-known/errors.registry.json
+typedintl contract pull --from git+https://github.com/acme/mirai.git#contracts/registry.public.json --from-format mirai-v3
 git show origin/main:errors.registry.json > base.registry.json
 typedintl contract diff base.registry.json errors.registry.json --require-bump
 ```
@@ -385,16 +432,18 @@ typedintl contract diff base.registry.json errors.registry.json --require-bump
 typedintl import-registry --from <mirai-v3|typedintl> <file> [--out <file>] [--name <name>] [--contract-version <v>]
 ```
 
-Converts a registry to the canonical `typedintl/errors-registry@1` JSON and validates it; on issues it prints them, writes nothing and exits 1. `--from typedintl` normalizes a typedintl registry (JSON or module). `--from mirai-v3` maps mirai's schema v3 `registry.public.json`, see [Adopting a mirai registry](Error-Contract#adopting-a-mirai-v3-registry).
+Converts a registry to the canonical `typedintl/errors-registry@1` JSON and validates it; on issues it prints them, writes nothing and exits 1. `--from typedintl` normalizes a typedintl registry (JSON or module). `--from mirai-v3` maps mirai's schema v3 `registry.public.json`, see [Adopting a mirai registry](Error-Contract#adopting-a-mirai-v3-registry). `contract pull`, `check` and `diff` read mirai registries directly too (`--from-format`).
 
-| Option                   | Default                  | Description                                                       |
-| ------------------------ | ------------------------ | ----------------------------------------------------------------- |
-| `--from <format>`        | required                 | `mirai-v3` or `typedintl`.                                        |
-| `--out <file>`           | `errors.registry.json`   | Output file.                                                      |
-| `--name <name>`          | the file's name, `mirai` | Contract `name` (mirai files have none).                          |
-| `--contract-version <v>` | `1.0.0`                  | Contract `version`. mirai's `"version": 3` is the schema version. |
-| `--cwd <dir>`            | current directory        | Project root.                                                     |
+What mirai-v3 keeps that typedintl has no field for goes to `extensions["x-mirai"]`, keyed by code: legacy numeric codes, `detail`, original origins (`origin: "auth"` becomes `server`) and unknown fields. A param type with no typedintl equivalent (`uuid`, …) is imported as `string`, with the original type in `extensions["x-mirai"].paramTypes[code][param]`. A duplicate code keeps its first definition, with a warning.
+
+| Option                   | Default                                                        | Description                                                                                                         |
+| ------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `--from <format>`        | required                                                       | `mirai-v3` or `typedintl`.                                                                                          |
+| `--out <file>`           | `errors.registry.json`                                         | Output file.                                                                                                        |
+| `--name <name>`          | the registry's `name` field, else `mirai`                      | Contract `name`.                                                                                                    |
+| `--contract-version <v>` | the registry's `contractVersion`, else `registryVersion`, else `1.0.0` | Contract `version`. mirai's `"version": 3` is its schema version, so without either field every import is `1.0.0` (with a warning) and `contract diff --require-bump` cannot see a bump: pass it. |
+| `--cwd <dir>`            | current directory                                              | Project root.                                                                                                       |
 
 ## Programmatic use
 
-`@typedintl/cli` also exports its building blocks (`checkProject`, `migrateCatalogs`, `exportCatalog`, `importCatalog`, `formatDiagnostics`, `parseCliConfig`, `runCli` and the `SourceProvider` interface), which makes it possible to run the checker against an in-memory file set in tests. The binary is the supported interface.
+`@typedintl/cli` also exports its building blocks (`checkProject`, `compileProject`, `migrateCatalogs`, `exportCatalog`, `importCatalog`, `generateErrors`, `pullContract`, `checkContract`, `diffRegistries`, `importRegistry`, `formatDiagnostics`, `resolveReportPaths`, `loadCliConfig`, `parseCliConfig`, `runCli` and the `SourceProvider` interface), which makes it possible to run the checker against an in-memory file set in tests. The binary is the supported interface.

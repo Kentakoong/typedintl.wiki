@@ -43,7 +43,7 @@ Pick the best supported locale for a request. The result is always one of `confi
 | `ignoreCookie`         | `boolean`            | `false`                   | Skip detection from the cookie.                                              |
 | `ignoreAcceptLanguage` | `boolean`            | `false`                   | Skip detection from the `Accept-Language` header.                            |
 
-Matching is RFC 4647 style: exact, then progressively shorter tags, then the closest supported locale with the same language and likely script. It never crosses scripts: `zh-TW` matches a supported `zh-Hant` but never `zh` or `zh-Hans`. The header is capped at 4096 characters and 32 entries. See the decision record.
+The path step reads the first segment and matches it exactly (case-insensitively) against `locales`: `/fr/about` and `/FR` name `fr`, `/fr-route` and `/french` name nothing. Matching for the cookie and `Accept-Language` is RFC 4647 style: exact, then progressively shorter tags, then the closest supported locale with the same language and likely script. It never crosses scripts: `zh-TW` matches a supported `zh-Hant` but never `zh` or `zh-Hans`. The header is capped at 4096 characters and 32 entries. See the decision record.
 
 ```ts
 import { detectLocaleDetails } from "typedintl/server";
@@ -105,22 +105,27 @@ function createLocaleMiddleware<const TLocale extends string>(
 
 A Web-standard wrapper: detect the locale, run `next` inside `runWithLocale`, then add response headers. `config` is a [`DetectLocaleConfig`](#detectlocalerequest-config-and-detectlocaledetailsrequest-config) plus:
 
-| Option       | Type                                | Default | Description                                                                                           |
-| ------------ | ----------------------------------- | ------- | ----------------------------------------------------------------------------------------------------- |
-| `vary`       | `boolean \| VaryHeaderOptions`      | `true`  | Add a CDN-safe `Vary: Accept-Language, Cookie` header; pass options to customize, `false` to disable. |
-| `setCookie`  | `boolean \| SetLocaleCookieOptions` | `false` | Persist the detected locale in a `Set-Cookie` header.                                                 |
-| `headerName` | `string`                            | none    | Response header that receives the detected locale (e.g. `"Content-Language"`).                        |
+| Option       | Type                                | Default | Description                                                                                                                                                                                                                                                                                |
+| ------------ | ----------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `vary`       | `boolean \| VaryHeaderOptions`      | `true`  | Add a CDN-safe `Vary` header when the locale was negotiated (cookie, `Accept-Language` or the default), not when the path named it. It lists `Accept-Language` and `Cookie` minus the ones `ignoreAcceptLanguage` / `ignoreCookie` exclude; pass options to customize, `false` to disable. |
+| `setCookie`  | `boolean \| SetLocaleCookieOptions` | `false` | Persist the detected locale in a `Set-Cookie` header.                                                                                                                                                                                                                                      |
+| `headerName` | `string`                            | none    | Response header that receives the detected locale (e.g. `"Content-Language"`).                                                                                                                                                                                                             |
 
-`SetLocaleCookieOptions`:
+#### `SetLocaleCookieOptions`
 
-| Option     | Type                          | Default                         | Description           |
-| ---------- | ----------------------------- | ------------------------------- | --------------------- |
-| `name`     | `string`                      | `config.cookieName ?? "locale"` | Cookie name.          |
-| `path`     | `string`                      | `"/"`                           | Cookie `Path`.        |
-| `maxAge`   | `number`                      | session cookie                  | Lifetime in seconds.  |
-| `sameSite` | `"Lax" \| "Strict" \| "None"` | `"Lax"`                         | `SameSite` attribute. |
-| `httpOnly` | `boolean`                     | `false`                         | Add `HttpOnly`.       |
-| `secure`   | `boolean`                     | `false`                         | Add `Secure`.         |
+The locale cookie's attributes, shared by `createLocaleMiddleware`, the Hono middleware and the Next.js [`createProxy`](Next.js-Reference#createproxyi18n-options).
+
+| Option     | Type                          | Default                         | Description                                                                   |
+| ---------- | ----------------------------- | ------------------------------- | ----------------------------------------------------------------------------- |
+| `name`     | `string`                      | `config.cookieName ?? "locale"` | Cookie name.                                                                  |
+| `path`     | `string`                      | `"/"`                           | Cookie `Path`.                                                                |
+| `domain`   | `string`                      | host-only cookie                | Cookie `Domain`, e.g. `".example.com"` to share the locale across subdomains. |
+| `maxAge`   | `number`                      | session cookie                  | Lifetime in seconds (truncated to an integer).                                |
+| `sameSite` | `"Lax" \| "Strict" \| "None"` | `"Lax"`                         | `SameSite` attribute.                                                         |
+| `httpOnly` | `boolean`                     | `false`                         | Add `HttpOnly`.                                                               |
+| `secure`   | `boolean`                     | `false`                         | Add `Secure`.                                                                 |
+
+A name, path or domain that is not valid in a cookie, or a `maxAge` that is not a safe integer, throws a `TypeError` instead of writing a broken header.
 
 ```ts
 import { createLocaleMiddleware } from "typedintl/server";
@@ -136,7 +141,9 @@ const response = await withLocale(
   new Request("https://example.com/fr"),
   (_request, locale) => new Response(`locale: ${locale}`),
 );
-// body "locale: fr"; headers: content-language: fr, vary: Accept-Language, Cookie, set-cookie: locale=fr; ...
+// body "locale: fr"; headers: content-language: fr, set-cookie: locale=fr; ...
+// No Vary: the path named the locale. A request for "/" with Accept-Language: fr gets
+// vary: Accept-Language, Cookie as well.
 ```
 
 Only persist a cookie for an explicit choice in an app that lets users switch; otherwise a header-detected locale silently becomes sticky ([Node servers](Integrating-with-Node-Servers#common-pitfalls)).
@@ -181,12 +188,12 @@ app.use(i18nMiddleware(i18n));
 app.get("/hello", (c) => c.text(c.var.t("hello", { name: "Ada" })));
 ```
 
-| Option       | Default                                | Description                                                                                                    |
-| ------------ | -------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `queryParam` | `"lang"`                               | Query parameter carrying an explicit choice; `false` ignores the query.                                        |
-| `cookie`     | `{ name: "locale", maxAge: 31536000 }` | Cookie name or [`SetLocaleCookieOptions`](#createlocalemiddlewareconfig); `false` neither reads nor writes it. |
-| `path`       | `false`                                | Also detect from the first path segment.                                                                       |
-| `vary`       | `true`                                 | Add `Vary: Accept-Language, Cookie`.                                                                           |
+| Option       | Default                                | Description                                                                                              |
+| ------------ | -------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `queryParam` | `"lang"`                               | Query parameter carrying an explicit choice; `false` ignores the query.                                  |
+| `cookie`     | `{ name: "locale", maxAge: 31536000 }` | Cookie name or [`SetLocaleCookieOptions`](#setlocalecookieoptions); `false` neither reads nor writes it. |
+| `path`       | `false`                                | Also detect from the first path segment.                                                                 |
+| `vary`       | `true`                                 | Add `Vary: Accept-Language, Cookie`.                                                                     |
 
 Hono is not a dependency: the middleware is typed against the part of Hono's `Context` it uses, which Hono's `Context` matches when the app is typed with `I18nEnv<typeof i18n>`.
 

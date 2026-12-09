@@ -25,6 +25,7 @@ function IntlProvider(props: IntlProviderProps): ReactNode;
 | `intl`     | `IntlInstance`   | required                              | The instance whose translations and locale descendants use.                                                                                                                                                                                                                                                               |
 | `locale`   | `TLocale`        | `intl.getLocale()`                    | Controlled locale. When it differs from the instance's, the subtree renders in it from the first render (also on the server and during hydration) and the provider calls `intl.setLocale(locale)` after mount. Load failures are reported, never thrown. A lazily loaded catalog must be loaded before the server render. |
 | `now`      | `Date \| number` | none (`useNow()` uses the mount time) | Fixed "current time" returned by `useNow()` (without `updateInterval`). Pass the server's request time to keep relative dates hydration-safe.                                                                                                                                                                             |
+| `timeZone` | `string`         | the instance's `timeZone`             | IANA time zone (`"Europe/Berlin"`, `"UTC"`) of dates formatted in messages (ICU `{d, date}` and `{t, time}`, i18next `datetime`) in this subtree, over the instance's own. Pass the same zone on the server and in the browser so dates hydrate without a mismatch. A named ICU style with its own `timeZone` keeps it.   |
 | `children` | `ReactNode`      | none                                  | The subtree that can use the hooks.                                                                                                                                                                                                                                                                                       |
 
 A hook called outside a provider throws `[typedintl] Missing <IntlProvider>`.
@@ -47,7 +48,7 @@ function useTranslations<const TScope>(
 ): ReactTranslationFn<Catalog[TScope]>;
 ```
 
-Returns the typed `t` for the nearest provider. Pass a `namespace` to scope keys to a catalog subtree. Pass a `promise` (typically `intl.loadNamespace(...)`) to suspend until it settles; this requires React 19's `use`. The function keeps its identity across unrelated re-renders and changes only when its output can change (a locale switch, a namespace loaded), so it is safe in dependency arrays and as a prop to memoized children.
+Returns the typed `t` for the nearest provider. Pass a `namespace` to scope keys to a catalog subtree. Pass a `promise` (typically `intl.loadNamespace(...)`) to suspend until it settles; this requires React 19's `use`, and on React 18 it throws `[typedintl] useTranslations(promise) needs React 19` (load the namespace before rendering there). The function keeps its identity across unrelated re-renders and changes only when its output can change (a locale switch, a namespace loaded), so it is safe in dependency arrays and as a prop to memoized children.
 
 `ReactTranslationFn` is `TranslationFn` with rich-text results rendered as `ReactNode`, so a tag renderer can return JSX.
 
@@ -210,16 +211,23 @@ export function ProblemBanner({ body }: { readonly body: unknown }) {
 
 ## TanStack Start
 
-`typedintl/providers/tanstack-start` exports `localeMiddleware(i18n, options?)`, a request middleware for `createStart`. It detects the locale (path, then the `locale` cookie, then `Accept-Language`, then the default), loads its catalog, runs the request inside `runWithLocale` (so `getRequestLocale()` works in loaders and server functions) and adds `Vary: Accept-Language, Cookie`.
+`typedintl/providers/tanstack-start` exports two middlewares for `createStart`:
+
+- `localeMiddleware(i18n, options?)`, a request middleware. It detects the locale (for a server function call, the locale the page sent in the `x-typedintl-locale` header; otherwise the first path segment, then the `locale` cookie, then `Accept-Language`, then the default), loads its catalog, runs the request inside `runWithLocale` (so `getRequestLocale()` works in loaders and server functions) and adds `Vary` for the headers detection read (`Accept-Language`, `Cookie`, and `x-typedintl-locale` on server function calls). A locale from the path adds no `Vary`.
+- `localeFunctionMiddleware(i18n)`, a function middleware. Server functions called from the browser send the locale the page shows in the `x-typedintl-locale` header (`LOCALE_HEADER`), so they run in that locale instead of one detected from the cookie or `Accept-Language`. Calls made during server rendering already run in the page request's locale and send nothing. `localeMiddleware` accepts the header only on server function requests and only when it is exactly one of the configured locales.
 
 ```ts
 // src/start.ts
 import { createStart } from "@tanstack/react-start";
-import { localeMiddleware } from "typedintl/providers/tanstack-start";
+import {
+  localeFunctionMiddleware,
+  localeMiddleware,
+} from "typedintl/providers/tanstack-start";
 import { i18n } from "./i18n";
 
 export const startInstance = createStart(() => ({
   requestMiddleware: [localeMiddleware(i18n)],
+  functionMiddleware: [localeFunctionMiddleware(i18n)],
 }));
 ```
 
@@ -228,7 +236,7 @@ export const startInstance = createStart(() => ({
 | `cookie` | `"locale"` | Locale cookie name; `false` ignores cookies.     |
 | `path`   | `true`     | Detect from the first path segment (`/$locale`). |
 
-The middleware is typed structurally, so `@tanstack/react-start` is not a dependency, and its server-only code is imported on the first request, so `start.ts` stays safe to bundle for the browser.
+The middlewares are typed structurally, so `@tanstack/react-start` is not a dependency, and the server-only code is imported on the first request, so `start.ts` stays safe to bundle for the browser.
 
 ## `createReactIntl(intl)`
 
