@@ -1,4 +1,4 @@
-This guide answers the questions every project asks once it has more than one screen: where do translation files live, how deep may keys nest, how do I split a big catalog, when do I load locales lazily, and how do translators fit in. The rules below are what typedintl's types and the `typedintl` CLI both understand, so following them keeps `tsc` and `typedintl check` in agreement.
+This guide answers the questions every project asks once it has more than one screen: where do translation files live, how deep may keys nest, how do I split a big catalog, when do I load locales lazily, and how do translators fit in. The rules below are what typedintl's types and the `@typedintl/core` CLI both understand, so following them keeps `tsc` and `typedintl check` in agreement.
 
 Contents: [file layouts](#file-layouts), [JSON or TypeScript](#json-or-typescript-catalogs), [nesting depth](#nesting-and-key-depth), [key naming](#key-naming), [plurals and selects](#plurals-and-selects), [shared and feature namespaces](#shared-and-feature-namespaces), [composeCatalogs](#composing-catalogs), [locale parity](#keeping-locales-in-parity), [lazy loading](#lazy-loading-locales-and-namespaces), [dynamic keys](#dynamic-keys), [translators and TMS](#working-with-translators), [ICU precompilation](#precompiling-icu-for-production).
 
@@ -136,7 +136,7 @@ export default en;
 
 ```ts
 // locales/fr.ts
-import type { LocaleShape } from "typedintl";
+import type { LocaleShape } from "@typedintl/core";
 import type en from "./en";
 
 const fr: LocaleShape<typeof en> = {
@@ -157,7 +157,7 @@ Two details matter for TypeScript catalogs:
 Keys are dotted paths to string messages (`checkout.cart.title`). The type-level limit is **8 segments**: a message may sit at most 8 levels deep. An object at the eighth segment (so a message at the ninth) is where typing stops, and instead of silently losing keys the key union gets a branded marker:
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = {
   ok: { a: { b: { c: { d: { e: { f: { g: "eight segments: typed" } } } } } } },
@@ -179,7 +179,7 @@ The error text names the limit: `... parameter of type '"tooDeep.a.b.c.d.e.f.g.[
 **Recommended depth is two to four segments**: `feature.section.message`. Deeper nesting makes keys long, makes selectors slow to autocomplete and increases type-checking cost. If you find yourself at five levels, you probably want a new namespace (`checkout.cart.item.title` becomes the `cart` namespace with `item.title`) and a scoped `t`:
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = { checkout: { cart: { item: { title: "Item" } } } } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -205,8 +205,8 @@ Scoping also keeps large catalogs cheap to type-check, see [Troubleshooting](Tro
 Put the plural **inside one message** instead of splitting it across keys. With ICU syntax the translator sees the whole sentence and each locale supplies the categories it needs:
 
 ```ts
-import { createIntl, type LocaleShape } from "typedintl";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createIntl, type LocaleShape } from "@typedintl/core";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 
 const en = {
   cart: {
@@ -265,7 +265,7 @@ In components, scope with the namespace so keys stay short: `useTranslations("ch
 
 ```ts
 // src/i18n/en.ts
-import { composeCatalogs } from "typedintl";
+import { composeCatalogs } from "@typedintl/core";
 
 const common = { common: { save: "Save", cancel: "Cancel" } } as const;
 const cart = { cart: { title: "Cart", total: "Total: {amount}" } } as const;
@@ -276,7 +276,7 @@ export const en = composeCatalogs(common, cart, auth);
 
 ```ts
 // src/i18n/compose.ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 import { en } from "./en";
 
 export const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -297,7 +297,7 @@ Parity means every locale has the same keys and messages with the same placehold
 Arrays are the one place where lengths may differ per locale. Declare such an array with `variableList` in the default catalog:
 
 ```ts
-import { variableList, type LocaleShape } from "typedintl";
+import { variableList, type LocaleShape } from "@typedintl/core";
 
 const en = { tips: variableList(["Save often", "Use shortcuts"]) } as const;
 
@@ -314,7 +314,7 @@ The default locale must be inline. It types `t()` and ends every fallback chain,
 
 ```ts
 // src/i18n/intl.ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 import en from "../../locales/en";
 
 export const intl = createIntl({
@@ -389,7 +389,7 @@ export const load = (locale: Locale, namespace?: string) =>
 
 ```ts
 // i18n/intl.ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 import { load } from "./load";
 import { en } from "./locales";
 
@@ -409,7 +409,7 @@ Keys built at runtime (`t(`status.${code}`)`) defeat both the compiler and the u
 1. **A lookup object.** Store variants as a map in the catalog and index it with `t.match` or `t.map`. The compiler checks the map name, and the entries are typed individually.
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = {
   status: { pending: "Pending", shipped: "Shipped", 404: "Not found" },
@@ -424,7 +424,7 @@ intl.t.match("status", 404);
 2. **A key table with `satisfies`.** When the key depends on an enum, write the mapping once and let `satisfies` check each value against the catalog's keys.
 
 ```ts
-import { createIntl, type LeafPaths } from "typedintl";
+import { createIntl, type LeafPaths } from "@typedintl/core";
 
 const en = { role: { admin: "Administrator", member: "Member" } } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -441,7 +441,7 @@ export const roleLabel = (role: Role) => intl.t(roleKeys[role]);
 3. **A runtime guard** for keys you cannot enumerate, such as ids from a CMS. `intl.has(key)` checks the fallback chain without formatting:
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = { hello: "Hello" } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -491,6 +491,6 @@ Practical advice:
 
 ## Precompiling ICU for production
 
-The ICU parser is most of the size of `typedintl/syntax/icu`. With Vite or Next.js, the build plugins (`typedintl()` from `@typedintl/cli/vite`, `withTypedintl()` from `@typedintl/cli/next`) precompile every catalog module, TypeScript or JSON, as it is bundled and drop the parser, with nothing generated on disk. Without them, because your catalogs are known at build time, parse them once with `typedintl compile` and ship only the 3.4 KB evaluator (`createICURuntimeSyntax` from `typedintl/syntax/icu/runtime`). `t()` keeps the same types. Add `typedintl compile` before your build, and `typedintl compile --check` in CI so a catalog edit without recompilation fails the build.
+The ICU parser is most of the size of `@typedintl/core/syntax/icu`. With Vite or Next.js, the build plugins (`typedintl()` from `@typedintl/cli/vite`, `withTypedintl()` from `@typedintl/cli/next`) precompile every catalog module, TypeScript or JSON, as it is bundled and drop the parser, with nothing generated on disk. Without them, because your catalogs are known at build time, parse them once with `typedintl compile` and ship only the 3.4 KB evaluator (`createICURuntimeSyntax` from `@typedintl/core/syntax/icu/runtime`). `t()` keeps the same types. Add `typedintl compile` before your build, and `typedintl compile --check` in CI so a catalog edit without recompilation fails the build.
 
 Messages that come from outside your repository (a TMS delivering strings at runtime) are not in the compiled map, so either recompile when they change or pass `parse: parseICU` as a fallback. The full walk-through is in [Message syntax](Message-Syntax#precompiling-icu-messages) and [CI](CI#keep-precompiled-icu-messages-fresh).

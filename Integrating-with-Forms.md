@@ -1,6 +1,6 @@
 This guide integrates typedintl with React Hook Form, TanStack Form and Conform, and with Zod and Valibot validation messages. Keep the validation messages in a `validation` namespace of your catalog (see [Organizing translations](Organizing-Translations#shared-and-feature-namespaces)), and handle errors that come back from your server with the [API errors](Integrating-with-API-Errors) helpers. For a full TanStack Start app including server-side validation, see [TanStack Start](Integrating-with-TanStack-Start).
 
-`typedintl/forms` connects schema validators and API errors to your catalogs. It has no runtime dependency on any form or schema library. It reads the structure of Standard Schema issues, Zod v4 and Zod Mini issues and Valibot v1 issues, and it talks to TanStack Form, React Hook Form and Conform through small structural interfaces.
+`@typedintl/core/forms` connects schema validators and API errors to your catalogs. It has no runtime dependency on any form or schema library. It reads the structure of Standard Schema issues, Zod v4 and Zod Mini issues and Valibot v1 issues, and it talks to TanStack Form, React Hook Form and Conform through small structural interfaces.
 
 The idea is **translate late**. Validation produces a code and params (`validation.too_small`, `{ minimum: 8 }`). The message you store in form state is an encoded string, and you turn it into text at render time with the current `t`. When the user switches language, error messages change without re-validating.
 
@@ -39,8 +39,8 @@ Pass `has: intl.has` with `t` so the namespaced lookup is probed without firing 
 Install an error map once. Without a `t`, it encodes each issue so you can translate at render time:
 
 ```ts
-import { createIntl } from "typedintl";
-import { createZodV4ErrorMap, formatError } from "typedintl/forms";
+import { createIntl } from "@typedintl/core";
+import { createZodV4ErrorMap, formatError } from "@typedintl/core/forms";
 import * as z from "zod";
 
 const en = {
@@ -78,12 +78,12 @@ messages.map((message) => formatError(message, intl.t)); // ["Adresse e-mail inv
 
 ```tsx
 import { useForm } from "react-hook-form";
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 import {
   applyApiErrorsRHF,
   formatFieldError,
   typedResolver,
-} from "typedintl/forms";
+} from "@typedintl/core/forms";
 import * as z from "zod";
 
 const en = {
@@ -140,8 +140,8 @@ export function SignUp() {
 
 ```tsx
 import { useForm } from "@tanstack/react-form";
-import { createIntl } from "typedintl";
-import { applyApiErrors, formatError } from "typedintl/forms";
+import { createIntl } from "@typedintl/core";
+import { applyApiErrors, formatError } from "@typedintl/core/forms";
 
 const en = {
   validation: { invalid_email: "Enter a valid email." },
@@ -189,8 +189,8 @@ export function SignUp() {
 `formatConformErrors` formats a `field.errors` array, or a whole `submission.error` map, with the active translator:
 
 ```ts
-import { createIntl } from "typedintl";
-import { formatConformErrors } from "typedintl/forms";
+import { createIntl } from "@typedintl/core";
+import { formatConformErrors } from "@typedintl/core/forms";
 
 const en = { validation: { invalid_email: "Enter a valid email." } } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -224,7 +224,7 @@ With an [error contract](Error-Contract#forms), `errorClient.toFormErrors<Values
 `tiError("validation.too_small", { minimum: 3 })` builds a `{ code, params }` error. With a catalog type argument it checks the code and params against the catalog:
 
 ```ts
-import { tiError, encodeError, decodeError } from "typedintl/forms";
+import { tiError, encodeError, decodeError } from "@typedintl/core/forms";
 
 const en = {
   validation: { too_small: "Must be at least {minimum} characters." },
@@ -240,7 +240,7 @@ The prefix is the control character U+001E, which never appears in text a user s
 
 ## Field paths
 
-`parseFieldPath`, `formatPath`, `toDotPath` and `toBracketPath` are exported from both `typedintl/forms` and `typedintl/errors`:
+`parseFieldPath`, `formatPath`, `toDotPath` and `toBracketPath` are exported from both `@typedintl/core/forms` and `@typedintl/core/errors`:
 
 ```ts
 import {
@@ -248,7 +248,7 @@ import {
   parseFieldPath,
   toBracketPath,
   toDotPath,
-} from "typedintl/forms";
+} from "@typedintl/core/forms";
 
 parseFieldPath("items[0].email"); // ["items", 0, "email"]
 parseFieldPath(["items", 0, "email"]); // ["items", 0, "email"]
@@ -261,4 +261,4 @@ toBracketPath(["items", 0, "email"]); // "items[0].email"
 
 ## Aliases
 
-Each of these names an existing export, for consistent naming across the library: `applyRHFApiErrors` (`applyApiErrorsRHF`), `applyTanStackApiErrors` (`applyApiErrors`) and `typedIntlError` (`tiError`). From `typedintl/syntax/i18next`, `createI18nextSyntax` is an alias of `i18nextSyntax`.
+Each of these names an existing export, for consistent naming across the library: `applyRHFApiErrors` (`applyApiErrorsRHF`), `applyTanStackApiErrors` (`applyApiErrors`) and `typedIntlError` (`tiError`). From `@typedintl/core/syntax/i18next`, `createI18nextSyntax` is an alias of `i18nextSyntax`.

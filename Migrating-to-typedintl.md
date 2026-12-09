@@ -29,7 +29,7 @@ next-intl uses ICU messages, so keep your catalogs and use `icuSyntax`. The API 
 | `t.markup`                                                           | Renderers that return strings; the result is a plain string.                                                                                              |
 | `t.raw("key")`                                                       | `t.list("key")` and `t.map("key")` for arrays and objects.                                                                                                |
 | `t.has("key")`                                                       | `intl.has("key")` on your `createIntl` instance.                                                                                                          |
-| `useFormatter()`: `number`, `dateTime`, `relativeTime`, `list`       | `createIntlFormatters({ locale })` from `typedintl/intl`.                                                                                                 |
+| `useFormatter()`: `number`, `dateTime`, `relativeTime`, `list`       | `createIntlFormatters({ locale })` from `@typedintl/core/intl`.                                                                                                 |
 | `useNow()`, `useTimeZone()`                                          | `useNow()`; pass `timeZone` to `createIntlFormatters`.                                                                                                    |
 | `onError`, `getMessageFallback`                                      | `onMissing` and `missing: "key" \| "empty" \| fn`.                                                                                                        |
 | Types via `declare module "next-intl"` augmentation                  | None needed: types come from the catalog you pass in.                                                                                                     |
@@ -60,8 +60,8 @@ After:
 
 ```tsx
 // i18n.ts
-import { createNextIntl } from "typedintl/providers/next";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createNextIntl } from "@typedintl/core/providers/next";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 
 const en = {
   Home: {
@@ -134,9 +134,9 @@ i18n.changeLanguage("fr");
 After:
 
 ```tsx
-import { createIntl } from "typedintl";
-import { createReactIntl } from "typedintl/providers/react";
-import { i18nextSyntax } from "typedintl/syntax/i18next";
+import { createIntl } from "@typedintl/core";
+import { createReactIntl } from "@typedintl/core/providers/react";
+import { i18nextSyntax } from "@typedintl/core/syntax/i18next";
 
 const en = {
   cart: {
@@ -210,10 +210,10 @@ After:
 
 ```tsx
 import { useMemo } from "react";
-import { createIntl } from "typedintl";
-import { createIntlFormatters } from "typedintl/intl";
-import { createReactIntl } from "typedintl/providers/react";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createIntl } from "@typedintl/core";
+import { createIntlFormatters } from "@typedintl/core/intl";
+import { createReactIntl } from "@typedintl/core/providers/react";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 
 const en = {
   inbox: "{count, plural, one {# message} other {# messages}}",

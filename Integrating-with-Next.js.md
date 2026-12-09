@@ -5,7 +5,7 @@ The code below is copied from [`examples/nextjs-app-router`](https://github.com/
 ## Prerequisites
 
 - Next.js 14, 15 or 16 with the App Router, React 18 or 19, TypeScript 5.4 or newer.
-- `pnpm add typedintl` and `pnpm add -D @typedintl/cli`.
+- `pnpm add @typedintl/core` and `pnpm add -D @typedintl/cli`.
 
 ## File layout
 
@@ -61,7 +61,7 @@ export const checkout = {
 
 ```ts
 // src/i18n/locales/de/checkout.ts
-import type { LocaleShape } from "typedintl";
+import type { LocaleShape } from "@typedintl/core";
 import type { checkout as enCheckout } from "../en/checkout";
 
 export const checkout: LocaleShape<typeof enCheckout> = {
@@ -100,9 +100,9 @@ export { product } from "./product";
 ```ts
 // src/i18n/index.ts
 import NextLink from "next/link";
-import { defineI18n, type LocaleOf } from "typedintl";
-import { createNextIntl } from "typedintl/providers/next";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { defineI18n, type LocaleOf } from "@typedintl/core";
+import { createNextIntl } from "@typedintl/core/providers/next";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 import config from "../../typedintl.config";
 import * as en from "./locales/en";
 
@@ -158,7 +158,7 @@ export const SITE_ORIGIN =
 
 **Dates.** Set `timeZone` (an IANA zone such as `"Europe/Berlin"`) on `defineI18n` or in the `createNextIntl` options when messages format dates (`{d, date}`): the server and the browser then render the same text, and hydration matches.
 
-Both Server and Client Components import this module. The package resolves `typedintl/providers/next` to a server build in the `react-server` graph and to a client build everywhere else, and both return the same shape.
+Both Server and Client Components import this module. The package resolves `@typedintl/core/providers/next` to a server build in the `react-server` graph and to a client build everywhere else, and both return the same shape.
 
 `prefixMode: "always"` gives every page exactly one URL per locale (`/en/checkout`, `/de/kasse`). With `"as-needed"` the unprefixed URL belongs to the default locale, and the proxy sends a visitor whose cookie or `Accept-Language` names another locale from `/` to `/de`; a link that switches back to the default locale goes through `/en/...` so the proxy can update the cookie first. Pick `"as-needed"` if you want the default locale to own `/`.
 
@@ -168,7 +168,7 @@ Both Server and Client Components import this module. The package resolves `type
 
 ```ts
 // src/proxy.ts
-import { createProxy } from "typedintl/next";
+import { createProxy } from "@typedintl/core/next";
 import { i18n, routes } from "./i18n";
 
 // Next.js 16 calls this file `proxy.ts` (`middleware.ts` before). It rewrites `/de/kasse` to the
@@ -183,7 +183,7 @@ export const config = {
 };
 ```
 
-`createProxy` from `typedintl/next` builds the whole proxy from the route table, in every prefix mode. Its options are `routes` (required), `cookie` (a name, or [`SetLocaleCookieOptions`](Server-Reference#setlocalecookieoptions) such as `{ name: "locale", domain: ".example.com", maxAge }`; `false` disables it) and `localeDetection` (`false` serves URLs without a locale in the default locale). Its behavior:
+`createProxy` from `@typedintl/core/next` builds the whole proxy from the route table, in every prefix mode. Its options are `routes` (required), `cookie` (a name, or [`SetLocaleCookieOptions`](Server-Reference#setlocalecookieoptions) such as `{ name: "locale", domain: ".example.com", maxAge }`; `false` disables it) and `localeDetection` (`false` serves URLs without a locale in the default locale). Its behavior:
 
 - A URL that names its locale (`/de/kasse`) is rewritten to the internal route. `/de/kasse` becomes `/de/checkout`, because there is no `app/[locale]/kasse` folder. Passing such a URL through unchanged would 404. If the `locale` cookie holds another locale, the response sets it to `de`, so a visitor who follows a German link keeps German.
 - The internal slug under a locale (`/de/checkout`) is redirected with a 308 to its public URL (`/de/kasse`), so a page has one canonical URL. `/de/kasse` is already public, so it is rewritten and there is no loop.
@@ -198,7 +198,7 @@ The `basePath` of `next.config.ts` is kept on every URL the proxy builds. One do
 // src/app/[locale]/layout.tsx
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { getLocaleInfo } from "typedintl/seo";
+import { getLocaleInfo } from "@typedintl/core/seo";
 import { LocaleSwitcher } from "../../components/locale-switcher";
 import {
   Link,
@@ -266,7 +266,7 @@ export default async function LocaleLayout({
 "use client";
 
 import type { ReactNode } from "react";
-import type { ClientMessages } from "typedintl/providers/next";
+import type { ClientMessages } from "@typedintl/core/providers/next";
 import { IntlProvider, type Locale } from "../../i18n";
 
 /**
@@ -295,7 +295,7 @@ export function Providers({
 ```tsx
 // src/app/[locale]/page.tsx
 import type { Metadata } from "next";
-import { getSeoMetadata } from "typedintl/seo";
+import { getSeoMetadata } from "@typedintl/core/seo";
 import { Inbox } from "../../components/inbox";
 import {
   SITE_ORIGIN,
@@ -436,7 +436,7 @@ export function LocaleSwitcher() {
 ```tsx
 // src/app/[locale]/products/[id]/page.tsx
 import type { Metadata } from "next";
-import { getSeoMetadata } from "typedintl/seo";
+import { getSeoMetadata } from "@typedintl/core/seo";
 import {
   SITE_ORIGIN,
   getTranslations,
@@ -492,7 +492,7 @@ Set `NEXT_PUBLIC_SITE_ORIGIN` to your production origin; with a `basePath`, incl
 ```ts
 // src/app/sitemap.ts
 import type { MetadataRoute } from "next";
-import { getSitemapEntries } from "typedintl/seo";
+import { getSitemapEntries } from "@typedintl/core/seo";
 import { SITE_ORIGIN, routes } from "../i18n";
 
 // `/sitemap.xml`: one entry per localized URL, each listing its translations as `hreflang`
@@ -513,7 +513,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
 ```ts
 // src/app/api/greet/route.ts
-import { detectLocale, runWithLocale } from "typedintl/server";
+import { detectLocale, runWithLocale } from "@typedintl/core/server";
 import { getTranslations, routes } from "../../../i18n";
 
 /**
@@ -544,9 +544,9 @@ The example puts the locale in the URL (`/de/kasse`). To keep one URL per page a
 ```ts
 // src/i18n/index.no-prefix.ts
 import NextLink from "next/link";
-import { defineI18n, type LocaleOf } from "typedintl";
-import { createNextIntl } from "typedintl/providers/next";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { defineI18n, type LocaleOf } from "@typedintl/core";
+import { createNextIntl } from "@typedintl/core/providers/next";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 import config from "../../typedintl.config";
 import * as en from "./locales/en";
 
@@ -574,7 +574,7 @@ export type Locale = LocaleOf<typeof i18n>;
 
 ```ts
 // src/proxy.no-prefix.ts
-import { createProxy } from "typedintl/next";
+import { createProxy } from "@typedintl/core/next";
 import { i18n, routes } from "./i18n/index.no-prefix";
 
 // `/checkout` is rewritten to `[locale]/checkout` for the detected locale, with
@@ -626,17 +626,17 @@ const config: NextConfig = {
 };
 
 // Precompiles each catalog's ICU messages at build time (webpack and Turbopack) and swaps
-// `typedintl/syntax/icu` for its parser-free build, so the ICU parser never reaches the client.
+// `@typedintl/core/syntax/icu` for its parser-free build, so the ICU parser never reaches the client.
 // `root` is where typedintl.config.ts lives, so `next build <dir>` works from any directory.
 export default withTypedintl(config, { root: import.meta.dirname });
 ```
 
-`withTypedintl` from `@typedintl/cli/next` changes nothing in the app code: `src/i18n/index.ts` keeps `icuSyntax` from `typedintl/syntax/icu`. For both bundlers, and for server and client compilations alike, it:
+`withTypedintl` from `@typedintl/cli/next` changes nothing in the app code: `src/i18n/index.ts` keeps `icuSyntax` from `@typedintl/core/syntax/icu`. For both bundlers, and for server and client compilations alike, it:
 
-- runs a loader on each catalog module (the `catalogs` globs of `typedintl.config.ts`, `.ts`, `.js` or `.json`) that appends `registerCompiled({...IR})`, the catalog's messages parsed at build time with the app's own `typedintl`. A JSON catalog becomes a JavaScript module with the same default and named exports. An invalid ICU message fails the build at its `file:line:column`.
-- aliases the exact specifier `typedintl/syntax/icu` to `typedintl/syntax/icu/precompiled`, the same API without the parser. webpack gets `resolve.alias["typedintl/syntax/icu$"]` and `module.rules` entries; Turbopack gets `turbopack.resolveAlias` and `turbopack.rules`. On Next 16 the rules use `condition: { all: [{ not: "foreign" }, ...] }`; Next 15 has no `condition`, so there is one rule per catalog glob instead (keyed `./<glob>`, which never matches `node_modules`).
+- runs a loader on each catalog module (the `catalogs` globs of `typedintl.config.ts`, `.ts`, `.js` or `.json`) that appends `registerCompiled({...IR})`, the catalog's messages parsed at build time with the app's own `@typedintl/core`. A JSON catalog becomes a JavaScript module with the same default and named exports. An invalid ICU message fails the build at its `file:line:column`.
+- aliases the exact specifier `@typedintl/core/syntax/icu` to `@typedintl/core/syntax/icu/precompiled`, the same API without the parser. webpack gets `resolve.alias["@typedintl/core/syntax/icu$"]` and `module.rules` entries; Turbopack gets `turbopack.resolveAlias` and `turbopack.rules`. On Next 16 the rules use `condition: { all: [{ not: "foreign" }, ...] }`; Next 15 has no `condition`, so there is one rule per catalog glob instead (keyed `./<glob>`, which never matches `node_modules`).
 
-The alias applies to every importer, `node_modules` included (neither bundler can scope it by importer the same way). Modules that format strings that are not in a catalog can keep the parser with `exclude`: `withTypedintl(config, { exclude: ["src/admin/**"] })` rewrites their `typedintl/syntax/icu` imports to the real parser.
+The alias applies to every importer, `node_modules` included (neither bundler can scope it by importer the same way). Modules that format strings that are not in a catalog can keep the parser with `exclude`: `withTypedintl(config, { exclude: ["src/admin/**"] })` rewrites their `@typedintl/core/syntax/icu` imports to the real parser.
 
 In this example that takes the ICU parser out of the client bundle, about 8 KB gzip. Both `next build` (Turbopack) and `next build --webpack` are checked: `pnpm build` runs each and then `scripts/assert-no-icu-parser.mjs`. The plugin is verified with Next 15.5 and 16.4 on both bundlers. Pass `{ precompile: false }` to keep the parser and only check ICU syntax. `root` defaults to `process.cwd()`; it is set to `import.meta.dirname` above so `next build examples/nextjs-app-router` from the repository root finds the config. Turbopack runs the loader with plain-JSON options. A catalog that the loader cannot read statically keeps the parser for that module, with a build warning. Editing `typedintl.config.ts` during `next dev` reloads the loader's setup.
 
@@ -644,7 +644,7 @@ In this example that takes the ICU parser out of the client bundle, about 8 KB g
 
 ```ts
 // typedintl.config.ts
-import { defineConfig } from "typedintl/config";
+import { defineConfig } from "@typedintl/core/config";
 
 // Read by the app (`defineI18n({ config })` in src/i18n/index.ts) and by the CLI (`typedintl check`).
 export default defineConfig({

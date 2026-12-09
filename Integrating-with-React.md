@@ -1,6 +1,6 @@
 This page covers the React bindings in isolation: the provider, hooks, `T`, rich text and Suspense. For a complete app, follow a framework guide: [React with Vite](Integrating-with-React-and-Vite), [Next.js App Router](Integrating-with-Next.js) or [TanStack Start](Integrating-with-TanStack-Start). Where the catalog files live is covered in [Organizing translations](Organizing-Translations).
 
-`typedintl/providers/react` binds a typedintl instance to React 18 or 19 with `useSyncExternalStore`, so components re-render exactly when the locale changes or a catalog finishes loading. The module is marked `"use client"`.
+`@typedintl/core/providers/react` binds a typedintl instance to React 18 or 19 with `useSyncExternalStore`, so components re-render exactly when the locale changes or a catalog finishes loading. The module is marked `"use client"`.
 
 ## Set up with `createReactIntl`
 
@@ -8,9 +8,9 @@ This page covers the React bindings in isolation: the provider, hooks, `T`, rich
 
 ```tsx
 // i18n.ts
-import { createIntl, type LocaleShape } from "typedintl";
-import { createReactIntl } from "typedintl/providers/react";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createIntl, type LocaleShape } from "@typedintl/core";
+import { createReactIntl } from "@typedintl/core/providers/react";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 
 const en = {
   greeting: "Hello {name}",
@@ -136,7 +136,7 @@ The context value is `IntlContextValue = { intl, now }`. Read it only if you bui
 | `<T id params />`            | Renders one message. With `id` it is typed against the catalog; `params` is required exactly when the message has required params. Alternatively pass `msg={msg(...)}` for a descriptor.                                     |
 
 ```tsx
-import { msg } from "typedintl";
+import { msg } from "@typedintl/core";
 import { T, useNow, useOnLocaleChange } from "./i18n";
 
 export function Footer() {
@@ -184,8 +184,8 @@ export function Terms() {
 Pass a promise to suspend until a namespace is loaded. This needs React 19's `use`: on React 18, `useTranslations(promise)` throws `[typedintl] useTranslations(promise) needs React 19`, so load the namespace before rendering and call `useTranslations("checkout")` without it. Loading a namespace also loads it for the lazy locales of the fallback chain, so a key missing in `fr` falls back to loaded text.
 
 ```tsx
-import { createIntl } from "typedintl";
-import { createReactIntl } from "typedintl/providers/react";
+import { createIntl } from "@typedintl/core";
+import { createReactIntl } from "@typedintl/core/providers/react";
 
 const en = {
   home: { title: "Home" },
@@ -225,8 +225,8 @@ Create the promise outside render or cache it. A new promise on every render nev
 The unbound exports take the catalog type as a generic:
 
 ```tsx
-import { createIntl } from "typedintl";
-import { IntlProvider, useTranslations, T } from "typedintl/providers/react";
+import { createIntl } from "@typedintl/core";
+import { IntlProvider, useTranslations, T } from "@typedintl/core/providers/react";
 
 const en = { greeting: "Hello {name}", auth: { title: "Sign in" } } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });

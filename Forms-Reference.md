@@ -1,4 +1,4 @@
-Helpers that make form-validation errors translatable and live: the schema reports a code and params, and the message is looked up in the active locale when it is displayed, so switching languages updates visible errors without re-validating. Works with Standard Schema validators (Zod, Valibot, ArkType), React Hook Form, TanStack Form and Conform. The Zod, Valibot and form-library types are structural, so none of them is a dependency of `typedintl`. Guide: [Forms](Integrating-with-Forms).
+Helpers that make form-validation errors translatable and live: the schema reports a code and params, and the message is looked up in the active locale when it is displayed, so switching languages updates visible errors without re-validating. Works with Standard Schema validators (Zod, Valibot, ArkType), React Hook Form, TanStack Form and Conform. The Zod, Valibot and form-library types are structural, so none of them is a dependency of `@typedintl/core`. Guide: [Forms](Integrating-with-Forms).
 
 ```ts
 import {
@@ -9,7 +9,7 @@ import {
   applyApiErrorsRHF,
   applyApiErrors,
   tiError,
-} from "typedintl/forms";
+} from "@typedintl/core/forms";
 ```
 
 ## Core concepts
@@ -51,7 +51,7 @@ import {
 `ErrorMapOptions` is `IssueMapOptions` plus `t?: FormTranslator` and `registry?`. With an [error contract](Error-Contract) `registry`, issues map onto its codes through the table `problems.validation()` uses on the server (`validation.min_length`, `validation.greater_than`, `validation.min_date`, ...; see [`mapIssueToCode`](Errors-Reference#mapissuetocodeissue-iscode)), and a custom issue may carry a registry code through `tiError(registry, code, params)`.
 
 ```ts
-import { createZodV4ErrorMap, formatError } from "typedintl/forms";
+import { createZodV4ErrorMap, formatError } from "@typedintl/core/forms";
 import * as z from "zod/v4";
 
 // encode issues; translate when displayed
@@ -81,12 +81,12 @@ formatError(message, (key, params) => `${key} ${JSON.stringify(params)}`);
 
 ```tsx
 import { useForm } from "react-hook-form";
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 import {
   applyApiErrorsRHF,
   formatFieldError,
   typedResolver,
-} from "typedintl/forms";
+} from "@typedintl/core/forms";
 import * as z from "zod/v4";
 
 const en = {
@@ -152,5 +152,5 @@ export function SignUp() {
 
 ## Related
 
-- [`typedintl/errors`](Errors-Reference): the same idea for whole-request API errors
+- [`@typedintl/core/errors`](Errors-Reference): the same idea for whole-request API errors
 - [Type safety](Type-Safety): registering the catalog so `tiError` checks codes

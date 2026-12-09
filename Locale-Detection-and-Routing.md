@@ -2,8 +2,8 @@ This guide covers how to pick the locale of a request, tell caches about it, bui
 
 Two framework-independent subpaths cover everything between an incoming request and a localized page:
 
-- `typedintl/server` (3.1 KB gzip) detects the locale of a Web-standard `Request`, builds `Vary` and cookie headers, and carries the locale through async code.
-- `typedintl/seo` builds localized route tables, `hreflang` metadata and sitemap entries.
+- `@typedintl/core/server` (3.1 KB gzip) detects the locale of a Web-standard `Request`, builds `Vary` and cookie headers, and carries the locale through async code.
+- `@typedintl/core/seo` builds localized route tables, `hreflang` metadata and sitemap entries.
 
 Neither depends on React or Next.js. They work in Node 22.12+, Bun, Deno, Cloudflare Workers and any other runtime with `Request`, `Response` and `Headers`. (`runWithLocale` uses `node:async_hooks`, which those runtimes provide or polyfill.)
 
@@ -12,7 +12,7 @@ Neither depends on React or Next.js. They work in Node 22.12+, Bun, Deno, Cloudf
 `detectLocale(request, config)` always returns one of `config.locales`, typed as their union. `detectLocaleDetails` also tells you which source won. `defaultLocale` must be one of `locales`: `{ locales: ["en", "th"], defaultLocale: "fr" }` is a type error.
 
 ```ts
-import { detectLocale, detectLocaleDetails } from "typedintl/server";
+import { detectLocale, detectLocaleDetails } from "@typedintl/core/server";
 
 const config = {
   locales: ["en", "fr", "zh-Hant"],
@@ -52,7 +52,7 @@ Helpers for your own code: `parseAcceptLanguage(header)`, `canonicalizeLocale(ta
 `isValidLocale(value)` checks that `value` is a well-formed BCP 47 tag. With a `supported` list it also checks that `value` is exactly one of them (`"FR"` is not `"fr"`), and narrows `value` to that union, so it is safe to pass on to `setLocale`. A `string` that fails the check stays a `string`. Use `detectLocale` when you want case-insensitive negotiation instead.
 
 ```ts
-import { isValidLocale } from "typedintl/server";
+import { isValidLocale } from "@typedintl/core/server";
 
 const locales = ["en", "th"] as const;
 
@@ -66,7 +66,7 @@ export function fromCookie(value: string | undefined): "en" | "th" {
 A response that varies by locale must say so, or a CDN may serve one visitor another visitor's language.
 
 ```ts
-import { applyVaryHeader, createVaryHeader } from "typedintl/server";
+import { applyVaryHeader, createVaryHeader } from "@typedintl/core/server";
 
 createVaryHeader(); // "Accept-Language, Cookie"
 createVaryHeader({ existing: "Origin", extra: ["X-Region"] }); // "Origin, Accept-Language, Cookie, X-Region"
@@ -86,7 +86,7 @@ Set `acceptLanguage: false` or `cookie: false` if your detection does not use th
 `createLocaleMiddleware` detects the locale, runs your handler inside `runWithLocale`, and adds `Vary` (when the locale was negotiated), an optional locale response header and an optional `Set-Cookie`:
 
 ```ts
-import { createLocaleMiddleware, getRequestLocale } from "typedintl/server";
+import { createLocaleMiddleware, getRequestLocale } from "@typedintl/core/server";
 
 const withLocale = createLocaleMiddleware({
   locales: ["en", "fr"],
@@ -118,8 +118,8 @@ For Next.js middleware, see the [Next.js guide](Integrating-with-Next.js). For H
 `runWithLocale(locale, fn)` stores the locale in an `AsyncLocalStorage` for the duration of `fn` (including awaited work) and passes it to `fn`, typed as you passed it. `getRequestLocale()` reads it, returning `undefined` outside a scope. Pass your locales, `getRequestLocale(locales)`, to get the value typed as their union (a stored locale that is not exactly one of them reads as `undefined`). Concurrent requests never see each other's locale.
 
 ```ts
-import { createIntl } from "typedintl";
-import { getRequestLocale, runWithLocale } from "typedintl/server";
+import { createIntl } from "@typedintl/core";
+import { getRequestLocale, runWithLocale } from "@typedintl/core/server";
 
 const en = { hi: "Hello" } as const;
 const fr = { hi: "Bonjour" } as const;
@@ -138,7 +138,7 @@ Create an instance per request (they are cheap), or use `getTranslations` from t
 ## `lang` and `dir`
 
 ```ts
-import { getLocaleInfo } from "typedintl/seo";
+import { getLocaleInfo } from "@typedintl/core/seo";
 
 getLocaleInfo("ar-EG"); // { lang: "ar-EG", dir: "rtl" }
 getLocaleInfo("en"); // { lang: "en", dir: "ltr" }
@@ -151,7 +151,7 @@ Use it for `<html lang dir>`. It prefers `Intl.Locale#getTextInfo()` and falls b
 `defineLocalizedRoutes` builds a route table that maps canonical routes to per-locale URLs and back.
 
 ```ts
-import { defineLocalizedRoutes } from "typedintl/seo";
+import { defineLocalizedRoutes } from "@typedintl/core/seo";
 
 export const routes = defineLocalizedRoutes({
   locales: ["en", "de"],
@@ -198,7 +198,7 @@ When you pass `pathnames`, `withLocale` and `build` only accept its keys, and th
 | (none)        | no params argument                    |
 
 ```ts
-import { defineLocalizedRoutes } from "typedintl/seo";
+import { defineLocalizedRoutes } from "@typedintl/core/seo";
 
 const routes = defineLocalizedRoutes({
   locales: ["en", "de"],
@@ -237,7 +237,7 @@ Details:
 `getSeoMetadata` returns the canonical URL, the alternates, a `languages` map in the shape Next.js `alternates.languages` expects, and OpenGraph locale fields.
 
 ```ts
-import { defineLocalizedRoutes, getSeoMetadata } from "typedintl/seo";
+import { defineLocalizedRoutes, getSeoMetadata } from "@typedintl/core/seo";
 
 const routes = defineLocalizedRoutes({
   locales: ["en", "de"],
@@ -271,7 +271,7 @@ seo.openGraph; // { locale: "de", alternateLocale: ["en"] }
 `getSitemapEntries` yields one entry per localized URL, deduplicated by URL, each listing its translations in `alternates.languages` (with `x-default`). The entries have the shape of Next.js `MetadataRoute.Sitemap` items, so `app/sitemap.ts` returns them as they are and Next.js renders the alternates as `<xhtml:link>`. `lastModified`, `changeFrequency` and `priority` fill the matching sitemap fields, with one value for every entry or a function of `{ routeKey, params, locale }`.
 
 ```ts
-import { defineLocalizedRoutes, getSitemapEntries } from "typedintl/seo";
+import { defineLocalizedRoutes, getSitemapEntries } from "@typedintl/core/seo";
 
 const routes = defineLocalizedRoutes({
   locales: ["en", "de"],

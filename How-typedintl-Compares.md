@@ -59,6 +59,6 @@ Speed is calls per second for one message (higher is better). Size, memory and t
 - **typedintl** if you want compile-time-checked keys and params with no build step, fast formatting of real messages (plurals, selects, rich text), and a small runtime. Also if you want the error contract, routing, SEO and the CLI in the same package.
 - **Paraglide JS** if the fastest possible lookups and cold start matter more than memory, and a compile step is fine.
 - **typesafe-i18n** if bundle size and type-check time are the priority and your catalogs are flat (or you are on TypeScript 6 and can run its generator).
-- **i18next** if you depend on its plugin ecosystem. typedintl reads i18next-style messages through `typedintl/syntax/i18next`, and `typedintl migrate` converts them.
+- **i18next** if you depend on its plugin ecosystem. typedintl reads i18next-style messages through `@typedintl/core/syntax/i18next`, and `typedintl migrate` converts them.
 - **next-intl** if you want a Next.js-only library with its conventions. typedintl's API names are close (`useTranslations`, `getTranslations`), and it also works outside Next.js.
 - **react-intl or Lingui** if you prefer messages written inline in components and extracted at build time. typedintl keeps the catalog as the source of truth.

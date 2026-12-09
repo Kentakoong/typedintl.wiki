@@ -1,4 +1,4 @@
-typedintl formats values in two places. **Inside a message**, ICU arguments (`{amount, number}`, `{when, date}`, `{count, plural, ...}`) are formatted for the active locale and checked at compile time. **Outside a message**, `typedintl/intl` gives you locale-bound formatters for the values that do not belong in a translation: table cells, chart labels, "3 days ago" next to a comment.
+typedintl formats values in two places. **Inside a message**, ICU arguments (`{amount, number}`, `{when, date}`, `{count, plural, ...}`) are formatted for the active locale and checked at compile time. **Outside a message**, `@typedintl/core/intl` gives you locale-bound formatters for the values that do not belong in a translation: table cells, chart labels, "3 days ago" next to a comment.
 
 Both are thin layers over the platform's `Intl` objects, so the output depends on your runtime's CLDR data. The examples below show Node 22 output; another engine can differ in small details (spacing, abbreviations).
 
@@ -7,8 +7,8 @@ Both are thin layers over the platform's `Intl` objects, so the output depends o
 Use [`icuSyntax`](Message-Syntax#icu-messageformat) and put the formatting in the message. The translator then controls the format per locale.
 
 ```ts
-import { createIntl, type LocaleShape } from "typedintl";
-import { createICUSyntax } from "typedintl/syntax/icu";
+import { createIntl, type LocaleShape } from "@typedintl/core";
+import { createICUSyntax } from "@typedintl/core/syntax/icu";
 
 const en = {
   cart: "{count, plural, =0 {Your cart is empty} one {# item} other {# items}}",
@@ -55,16 +55,16 @@ What to know:
 
 - **Argument types are checked.** `{amount, number}` requires a `number`, `{when, date}` a `Date` or a timestamp, `{count, plural, ...}` a `number`. Passing `"19.99"` is a type error.
 - **Styles.** `number`: `integer`, `percent`, `decimal`, `scientific`, `compact`, or an ICU number skeleton such as `::currency/USD` or `::percent scale/100`. `date` and `time`: `short`, `medium`, `long`, `full`. Add your own with `styles.number`, `styles.date` and `styles.time`.
-- **Time zones.** ICU `date` and `time` arguments (and `::` date skeletons) use the host's time zone unless you set one: `createIntl({ timeZone: "Europe/Berlin" })` or `defineI18n({ timeZone })` per instance, `createICUSyntax({ timeZone })` per adapter, or `<IntlProvider timeZone>` for a React subtree. The instance's zone wins over the adapter's, and a named style with its own `timeZone` keeps it. Set one on servers, where the host's zone is rarely the user's. For a per-call zone, format the value yourself with `typedintl/intl` and pass the string in, as shown [below](#combining-both).
-- **Currency amounts** in a message are major units (`19.99`). `money()` from `typedintl/intl` takes minor units (`1999`), which is how most APIs and databases store prices.
+- **Time zones.** ICU `date` and `time` arguments (and `::` date skeletons) use the host's time zone unless you set one: `createIntl({ timeZone: "Europe/Berlin" })` or `defineI18n({ timeZone })` per instance, `createICUSyntax({ timeZone })` per adapter, or `<IntlProvider timeZone>` for a React subtree. The instance's zone wins over the adapter's, and a named style with its own `timeZone` keeps it. Set one on servers, where the host's zone is rarely the user's. For a per-call zone, format the value yourself with `@typedintl/core/intl` and pass the string in, as shown [below](#combining-both).
+- **Currency amounts** in a message are major units (`19.99`). `money()` from `@typedintl/core/intl` takes minor units (`1999`), which is how most APIs and databases store prices.
 
 ## Plurals per locale
 
 Every locale has its own plural categories, and each message must supply the ones its locale needs. Polish distinguishes `one`, `few`, `many` and `other`; English only `one` and `other`; Japanese only `other`.
 
 ```ts
-import { createIntl } from "typedintl";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createIntl } from "@typedintl/core";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 
 const en = { cart: "{count, plural, one {# item} other {# items}}" } as const;
 const pl = {
@@ -86,12 +86,12 @@ intl.t("cart", { count: 22 }); // "22 produkty"
 
 `typedintl check` reports a missing category per locale (rule `plural-completeness`), so a Polish translator who forgets `few` fails CI rather than showing "2 produktów" to users. The categories per language are listed in [Message syntax](Message-Syntax#plurals-per-locale). `=0 {...}` matches exactly zero in every language, which is the clean way to write "empty" states.
 
-## Outside messages: `typedintl/intl`
+## Outside messages: `@typedintl/core/intl`
 
 `createIntlFormatters` returns formatters bound to one locale. Each instance has its own bounded cache of `Intl` objects (`cacheSize`, default 4096), so creating them per request is cheap and never leaks memory.
 
 ```ts
-import { createIntlFormatters } from "typedintl/intl";
+import { createIntlFormatters } from "@typedintl/core/intl";
 
 const fmt = createIntlFormatters({
   locale: "en-US",
@@ -105,7 +105,7 @@ Passing a fixed `now` makes relative times deterministic, which matters for test
 ### Numbers and currency
 
 ```ts
-import { createIntlFormatters } from "typedintl/intl";
+import { createIntlFormatters } from "@typedintl/core/intl";
 
 const fmt = createIntlFormatters({ locale: "en-US" });
 const de = createIntlFormatters({ locale: "de-DE" });
@@ -130,7 +130,7 @@ fmt.money(1999, "EUR", { currencyDisplay: "name" }); // "19.99 euros"
 `plainDate` is for calendar dates with no time (a birthday, a due date, a booking day). A `YYYY-MM-DD` string is **never shifted across time zones**, which is the classic off-by-one-day bug of `new Date("2026-01-31").toLocaleDateString()` in a western time zone. `datetime` is for instants and respects the configured time zone.
 
 ```ts
-import { createIntlFormatters } from "typedintl/intl";
+import { createIntlFormatters } from "@typedintl/core/intl";
 
 const fmt = createIntlFormatters({ locale: "en-US", timeZone: "UTC" });
 
@@ -155,7 +155,7 @@ Options that name a field (`month`, `day`, ...) replace the default `dateStyle`;
 ### Relative time
 
 ```ts
-import { createIntlFormatters } from "typedintl/intl";
+import { createIntlFormatters } from "@typedintl/core/intl";
 
 const fmt = createIntlFormatters({
   locale: "en-US",
@@ -174,7 +174,7 @@ fmt.relativeTime(-1, "day", { numeric: "auto" }); // "yesterday"
 ### Lists, names and sorting
 
 ```ts
-import { createIntlFormatters } from "typedintl/intl";
+import { createIntlFormatters } from "@typedintl/core/intl";
 
 const fmt = createIntlFormatters({ locale: "en-US" });
 const de = createIntlFormatters({ locale: "de-DE" });
@@ -199,7 +199,7 @@ fmt.truncateGraphemes("Hello 👩‍👩‍👧 world", 9, "…"); // never spli
 Tags in a message become typed renderers, so a link or a bold run stays inside the translation instead of being glued together from fragments. ICU and the default syntax both support them:
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = {
   terms: "I accept the <link>terms</link> and <b>privacy policy</b>.",
@@ -220,8 +220,8 @@ Return strings and you get a string; return objects and you get a list of parts 
 When a message needs a value that only `Intl` options can produce (a specific time zone, a relative time), format it first and pass the string as a parameter:
 
 ```ts
-import { createIntl } from "typedintl";
-import { createIntlFormatters } from "typedintl/intl";
+import { createIntl } from "@typedintl/core";
+import { createIntlFormatters } from "@typedintl/core/intl";
 
 const en = { updated: "Updated {when}" } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -239,8 +239,8 @@ In React, create the formatters once per locale:
 
 ```tsx
 import { useMemo } from "react";
-import { createIntlFormatters } from "typedintl/intl";
-import { useLocale, useNow } from "typedintl/providers/react";
+import { createIntlFormatters } from "@typedintl/core/intl";
+import { useLocale, useNow } from "@typedintl/core/providers/react";
 
 export function RelativeTime({ date }: { date: Date }) {
   const [locale] = useLocale();
@@ -260,5 +260,5 @@ A relative time such as "in 2 hours" differs between the server render and the b
 ## Related
 
 - [Message syntax](Message-Syntax): ICU, i18next and simple syntax, plurals, rich text
-- [`typedintl/intl` reference](Formatters-Reference): every formatter and option
+- [`@typedintl/core/intl` reference](Formatters-Reference): every formatter and option
 - [Error messages](Integrating-with-API-Errors#formatting-params): `money`, `bytes`, `duration` and friends as param formatters for translated API errors

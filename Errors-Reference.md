@@ -16,7 +16,7 @@ import {
   type ErrorResolver,
   type ErrorWireAdapter,
   type VerifyErrorMessages,
-} from "typedintl/errors";
+} from "@typedintl/core/errors";
 ```
 
 ## `createErrorResolver(options)`
@@ -40,8 +40,8 @@ Adapters are tried in order and the first non-empty normalized error wins. Unkno
 | `contextParams`      | `Record<string, unknown> \| (error: NormalizedError) => Record<string, unknown> \| undefined` | none       | Extra params merged over wire params.                                                                                                    |
 
 ```ts
-import { createIntl } from "typedintl";
-import { createErrorResolver, structuredCodeAdapter } from "typedintl/errors";
+import { createIntl } from "@typedintl/core";
+import { createErrorResolver, structuredCodeAdapter } from "@typedintl/core/errors";
 
 const en = {
   errors: {
@@ -115,12 +115,12 @@ In an error client, `grpcWebAdapter` uses that context: `ErrorInfo.metadata` is 
 | `currencyName` | An ISO 4217 code.                                                                     | `USD` becomes "US Dollar"                      |
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 import {
   bytes,
   createErrorResolver,
   structuredCodeAdapter,
-} from "typedintl/errors";
+} from "@typedintl/core/errors";
 
 const en = {
   errors: {
@@ -142,7 +142,7 @@ resolver.resolve({ code: "upload.too_large", params: { limit: 1_572_864 } })
 A compile-time check that the catalog translates every error code in `TMessages` and that each message only uses placeholders from its contract. It resolves to `true` or to the list of problems.
 
 ```ts
-import type { VerifyErrorMessages } from "typedintl/errors";
+import type { VerifyErrorMessages } from "@typedintl/core/errors";
 
 const en = {
   errors: {
@@ -180,7 +180,7 @@ import {
   type ParamsOf,
   type MessageArgsOf,
   type Problem,
-} from "typedintl/errors";
+} from "@typedintl/core/errors";
 ```
 
 ### `defineErrors(registry, options?)`
@@ -241,7 +241,7 @@ The transport codes `defineErrors` merges into every registry (`network.offline`
 
 ### `validateRegistry(input)`, `assertValidRegistry(input)`
 
-`validateRegistry` returns `{ path, message }[]` for an untrusted registry object (JSON): shape, the `name` pattern, an absolute-URI `typeBase`, naming, declared domains, reserved segments, the no-prefix rule, retired reuse, deprecations (`replacedBy` names another code that is not retired, and never an internal code for a public one), param types, enum references, statuses and surfaces. Unknown fields are rejected at every level (`unknown field "…"`), as the JSON Schema's `additionalProperties: false` does, so a registry that validates also passes the schema. `assertValidRegistry` throws a `TypeError` listing them. The JSON Schema is exported as `typedintl/schema/errors-registry-1.json` (`$id` `https://typedintl.dev/schema/errors-registry-1.json`).
+`validateRegistry` returns `{ path, message }[]` for an untrusted registry object (JSON): shape, the `name` pattern, an absolute-URI `typeBase`, naming, declared domains, reserved segments, the no-prefix rule, retired reuse, deprecations (`replacedBy` names another code that is not retired, and never an internal code for a public one), param types, enum references, statuses and surfaces. Unknown fields are rejected at every level (`unknown field "…"`), as the JSON Schema's `additionalProperties: false` does, so a registry that validates also passes the schema. `assertValidRegistry` throws a `TypeError` listing them. The JSON Schema is exported as `@typedintl/core/schema/errors-registry-1.json` (`$id` `https://typedintl.dev/schema/errors-registry-1.json`).
 
 ### `toRegistryJson(registry, { public? })`
 
@@ -267,7 +267,7 @@ The canonical projection: sorted keys, sorted sets (`surfaces`, enum values, dom
 | `toResponse(error, { locale? })`       | A Web `Response` with `application/problem+json`. Never throws.                                                                                                                                                                                             |
 | `isProblem(error)`                     | `true` for a `ProblemError` with a code of this registry; narrows to `ProblemError<ServerProblemOf<R>>`.                                                                                                                                                    |
 
-`problemHandler(problems, { locale? })` from `typedintl/server/hono` is the Hono `onError` handler: `problems.toResponse(error)` with the locale from `c.var.locale`, and Hono `HTTPException` 400/404/413 mapped to the `request.*` preset codes. It carries `Vary` (merged), `Set-Cookie` (appended) and `Content-Language` (unless the problem set its own) over from `c.res`. Hono returns the `onError` response as is when one handler matched, so without this a localized error could be cached for every language.
+`problemHandler(problems, { locale? })` from `@typedintl/core/server/hono` is the Hono `onError` handler: `problems.toResponse(error)` with the locale from `c.var.locale`, and Hono `HTTPException` 400/404/413 mapped to the `request.*` preset codes. It carries `Vary` (merged), `Set-Cookie` (appended) and `Content-Language` (unless the problem set its own) over from `c.res`. Hono returns the `onError` response as is when one handler matched, so without this a localized error could be cached for every language.
 
 For cross-origin clients, send `Access-Control-Expose-Headers: Typedintl-Contract`. Browsers hide that header from cross-origin scripts otherwise, and the client cannot report `contract-skew`.
 
@@ -310,7 +310,7 @@ Only problems the client decoded are trusted. `message`, `present` and `toFormEr
 
 ### `bindErrors(registry, options?)`
 
-Returns an `ErrorBinding` for [`defineI18n({ errors })`](Core-Reference#definei18noptions): the registry plus the `createErrorClient` options other than `intl`. `defineI18n` checks `messages.errors` (or `options.namespace`) against the registry, and its result gets `errors` (a client bound to `intl`), `forLocale(locale).errors` and, from `typedintl/providers/react`, [`useErrorClient()`](React-Reference#useerrorclient). The client code is only bundled by apps that call it.
+Returns an `ErrorBinding` for [`defineI18n({ errors })`](Core-Reference#definei18noptions): the registry plus the `createErrorClient` options other than `intl`. `defineI18n` checks `messages.errors` (or `options.namespace`) against the registry, and its result gets `errors` (a client bound to `intl`), `forLocale(locale).errors` and, from `@typedintl/core/providers/react`, [`useErrorClient()`](React-Reference#useerrorclient). The client code is only bundled by apps that call it.
 
 ### `errorMessages(registry, syntax?)`
 
@@ -334,7 +334,7 @@ A curried identity function that checks one locale's `errors` catalog section ag
 - every enum label, `generic.{client,server,network}` and `support` exist
 - no key is unknown to the registry (`ExcessErrorKeys`); `fields.*` is free
 
-A string `syntax` id must name a loaded syntax, so `"icu"` needs `import "typedintl/syntax/icu"`; otherwise pass the adapter. `ErrorCatalogIssues<R, T, S>` is the union of problems without the excess-key check. `CatalogHasErrorMessages<I, R>` applies that check to an intl instance.
+A string `syntax` id must name a loaded syntax, so `"icu"` needs `import "@typedintl/core/syntax/icu"`; otherwise pass the adapter. `ErrorCatalogIssues<R, T, S>` is the union of problems without the excess-key check. `CatalogHasErrorMessages<I, R>` applies that check to an intl instance.
 
 ### `ProblemError`, `problemSerializer`
 
@@ -345,7 +345,7 @@ A string `syntax` id must name a loaded syntax, so `"icu"` needs `import "typedi
 
 ### `mapIssueToCode(issue, isCode?)`
 
-The Zod / Valibot issue to registry code table shared by `problems.validation()` and `createZodV4ErrorMap({ registry })` in `typedintl/forms`.
+The Zod / Valibot issue to registry code table shared by `problems.validation()` and `createZodV4ErrorMap({ registry })` in `@typedintl/core/forms`.
 
 | Issue                                                         | Code                                                                | Params                    |
 | ------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------- |
@@ -365,5 +365,5 @@ An exclusive date bound is moved by 1 ms onto `min_date` / `max_date`.
 ## Related
 
 - [Error contract guide](Error-Contract): authoring, backend, frontend, forms, sharing, versioning
-- [`typedintl/forms`](Forms-Reference): the same codes for form validation
+- [`@typedintl/core/forms`](Forms-Reference): the same codes for form validation
 - [Message-key convention](Integrating-with-API-Errors#message-key-convention): the order of candidate keys

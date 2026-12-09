@@ -16,7 +16,7 @@ Use `.ts` modules with `as const` when you want parameter types: that is where t
 
 ### Which message syntax should I use?
 
-Start with the default **simple** syntax (`{name}` placeholders and `<tag>` rich text) if you have no plurals beyond a few `t.match` cases. Use **ICU** (`typedintl/syntax/icu`) for plurals, selects and formatted numbers and dates; precompile it with `typedintl compile` to keep the parser out of the bundle. Use **i18next** syntax (`{{name}}`, `_one`/`_other` keys) when migrating an i18next catalog. See [Message syntax](Message-Syntax).
+Start with the default **simple** syntax (`{name}` placeholders and `<tag>` rich text) if you have no plurals beyond a few `t.match` cases. Use **ICU** (`@typedintl/core/syntax/icu`) for plurals, selects and formatted numbers and dates; precompile it with `typedintl compile` to keep the parser out of the bundle. Use **i18next** syntax (`{{name}}`, `_one`/`_other` keys) when migrating an i18next catalog. See [Message syntax](Message-Syntax).
 
 ### Why does `t()` return the key for a missing translation?
 
@@ -42,7 +42,7 @@ The core `createIntl` is about 3.3 KB gzipped, and every feature is a separate s
 
 ### Is ICU too heavy for the browser?
 
-Most of the ICU entry is the message parser. If your catalogs are known at build time, run `typedintl compile` and use `createICURuntimeSyntax` from `typedintl/syntax/icu/runtime`: the parser stays out of the bundle and messages format identically. See [Precompiling ICU messages](Message-Syntax#precompiling-icu-messages).
+Most of the ICU entry is the message parser. If your catalogs are known at build time, run `typedintl compile` and use `createICURuntimeSyntax` from `@typedintl/core/syntax/icu/runtime`: the parser stays out of the bundle and messages format identically. See [Precompiling ICU messages](Message-Syntax#precompiling-icu-messages).
 
 ### Type-checking got slow. What do I do?
 
@@ -56,7 +56,7 @@ Yes. The locale must be the same on the server and the client for the first rend
 
 ### Does it support React Server Components and the Next.js App Router?
 
-Yes: `typedintl/providers/next` resolves to a server build in Server Components (`getTranslations`, `getLocale`, `setRequestLocale`) and to a client build elsewhere (`useTranslations`, `IntlProvider`), with the same export names. See [Next.js](Integrating-with-Next.js).
+Yes: `@typedintl/core/providers/next` resolves to a server build in Server Components (`getTranslations`, `getLocale`, `setRequestLocale`) and to a client build elsewhere (`useTranslations`, `IntlProvider`), with the same export names. See [Next.js](Integrating-with-Next.js).
 
 ### Do I have to put the locale in the URL?
 
@@ -64,7 +64,7 @@ No. `prefixMode: "never"` plus a cookie or header is supported; the trade-offs a
 
 ### Which frameworks and runtimes work?
 
-The core, `intl`, `errors`, `forms`, `seo` and the syntaxes are framework independent and use standard `Intl` and Web APIs. Providers exist for React and Next.js; TanStack Start, Vite, Hono, Express and Fastify have [guides](Home#integrations). `runWithLocale` and `createLocaleMiddleware` use `AsyncLocalStorage`, so they need a runtime that provides it (Node, Bun, Deno with Node compatibility, Cloudflare Workers with `nodejs_compat`). The rest of `typedintl/server` is plain `Request`/`Headers` code.
+The core, `intl`, `errors`, `forms`, `seo` and the syntaxes are framework independent and use standard `Intl` and Web APIs. Providers exist for React and Next.js; TanStack Start, Vite, Hono, Express and Fastify have [guides](Home#integrations). `runWithLocale` and `createLocaleMiddleware` use `AsyncLocalStorage`, so they need a runtime that provides it (Node, Bun, Deno with Node compatibility, Cloudflare Workers with `nodejs_compat`). The rest of `@typedintl/core/server` is plain `Request`/`Headers` code.
 
 ### How do I load locales lazily?
 
@@ -86,7 +86,7 @@ Use `createTestIntl` and wrap the component in an `IntlProvider`; assert on `int
 
 ### How do I translate API errors and form validation?
 
-`typedintl/errors` turns RFC 9457, GraphQL, gRPC-Web, tRPC/Zod and plain `{ code }` errors into translated messages; `typedintl/forms` does the same for Zod, Valibot, React Hook Form, TanStack Form and Conform. See [API errors](Integrating-with-API-Errors) and [Forms](Integrating-with-Forms).
+`@typedintl/core/errors` turns RFC 9457, GraphQL, gRPC-Web, tRPC/Zod and plain `{ code }` errors into translated messages; `@typedintl/core/forms` does the same for Zod, Valibot, React Hook Form, TanStack Form and Conform. See [API errors](Integrating-with-API-Errors) and [Forms](Integrating-with-Forms).
 
 ## Comparisons
 
@@ -94,7 +94,7 @@ These are summaries of design differences. For a side-by-side table of features,
 
 ### How is it different from i18next and react-i18next?
 
-i18next is a runtime-first framework with a large plugin ecosystem; typing it is an opt-in layer on top (resource type augmentation). typedintl is type-first: keys and parameters come from your catalog objects with no augmentation, there are no plugins to configure, and the runtime is small. You can keep i18next-style catalogs (`{{name}}`, `_one`/`_other`) through `typedintl/syntax/i18next`, or convert them to ICU with `typedintl migrate`. See [Migrating](Migrating-to-typedintl#from-i18next-and-react-i18next).
+i18next is a runtime-first framework with a large plugin ecosystem; typing it is an opt-in layer on top (resource type augmentation). typedintl is type-first: keys and parameters come from your catalog objects with no augmentation, there are no plugins to configure, and the runtime is small. You can keep i18next-style catalogs (`{{name}}`, `_one`/`_other`) through `@typedintl/core/syntax/i18next`, or convert them to ICU with `typedintl migrate`. See [Migrating](Migrating-to-typedintl#from-i18next-and-react-i18next).
 
 ### How is it different from next-intl?
 

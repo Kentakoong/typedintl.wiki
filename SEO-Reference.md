@@ -6,7 +6,7 @@ import {
   getSeoMetadata,
   getSitemapEntries,
   getLocaleInfo,
-} from "typedintl/seo";
+} from "@typedintl/core/seo";
 ```
 
 ## `defineLocalizedRoutes(config)`
@@ -39,7 +39,7 @@ Route tables hold paths without a base path. Next.js adds its `basePath` to link
 | `getAvailableLocales(pathname)`                                        | Locales that have a pathname for the route (all of them for a shared pathname).                                                                                                                                                                                                                                                                                                                                                                            |
 
 ```ts
-import { defineLocalizedRoutes } from "typedintl/seo";
+import { defineLocalizedRoutes } from "@typedintl/core/seo";
 
 const routes = defineLocalizedRoutes({
   locales: ["en", "de"],
@@ -86,7 +86,7 @@ Canonical URL, `hreflang` alternates (with `x-default` only when the page exists
 Returns `{ canonical, alternates, languages, openGraph }`: `alternates` is `{ hreflang, href }[]`, `languages` is the same as a `{ hreflang: href }` map (the shape Next.js `alternates.languages` expects), and `openGraph` is `{ locale: "de", alternateLocale: ["en"] }`.
 
 ```ts
-import { defineLocalizedRoutes, getSeoMetadata } from "typedintl/seo";
+import { defineLocalizedRoutes, getSeoMetadata } from "@typedintl/core/seo";
 
 const routes = defineLocalizedRoutes({
   locales: ["en", "de"],
@@ -130,7 +130,7 @@ The function form receives `{ routeKey, params, locale }` (a `SitemapPage`) and 
 An entry is `{ url, locale, pathname, alternates: { languages: { [hreflang]: url } }, lastModified?, changeFrequency?, priority? }`. `languages` includes `x-default` when the page exists in the default locale, and leaves out locales that share a URL, as in `getSeoMetadata`. `locale` and `pathname` are extra fields Next.js ignores.
 
 ```ts
-import { defineLocalizedRoutes, getSitemapEntries } from "typedintl/seo";
+import { defineLocalizedRoutes, getSitemapEntries } from "@typedintl/core/seo";
 
 const routes = defineLocalizedRoutes({
   locales: ["en", "de"],
@@ -166,7 +166,7 @@ function getLocaleInfo(locale: string): { lang: string; dir: "ltr" | "rtl" };
 The canonical tag for the `lang` attribute and the text direction for `dir`, using `Intl.Locale#getTextInfo()` with a fallback table of right-to-left scripts and languages. Never throws on an invalid tag.
 
 ```ts
-import { getLocaleInfo } from "typedintl/seo";
+import { getLocaleInfo } from "@typedintl/core/seo";
 
 getLocaleInfo("ar-EG"); // { lang: "ar-EG", dir: "rtl" }
 getLocaleInfo("en"); // { lang: "en", dir: "ltr" }
@@ -174,5 +174,5 @@ getLocaleInfo("en"); // { lang: "en", dir: "ltr" }
 
 ## Related
 
-- [`typedintl/server`](Server-Reference): detection and `Vary` headers
+- [`@typedintl/core/server`](Server-Reference): detection and `Vary` headers
 - [Next.js](Integrating-with-Next.js#7-seo): metadata and sitemaps in the App Router

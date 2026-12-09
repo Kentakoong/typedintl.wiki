@@ -12,7 +12,7 @@ import {
   parseAcceptLanguage,
   canonicalizeLocale,
   isValidLocale,
-} from "typedintl/server";
+} from "@typedintl/core/server";
 ```
 
 ## Detection
@@ -46,7 +46,7 @@ Pick the best supported locale for a request. The result is always one of `confi
 The path step reads the first segment and matches it exactly (case-insensitively) against `locales`: `/fr/about` and `/FR` name `fr`, `/fr-route` and `/french` name nothing. Matching for the cookie and `Accept-Language` is RFC 4647 style: exact, then progressively shorter tags, then the closest supported locale with the same language and likely script. It never crosses scripts: `zh-TW` matches a supported `zh-Hant` but never `zh` or `zh-Hans`. The header is capped at 4096 characters and 32 entries. See the decision record.
 
 ```ts
-import { detectLocaleDetails } from "typedintl/server";
+import { detectLocaleDetails } from "@typedintl/core/server";
 
 const config = { locales: ["en", "fr"], defaultLocale: "en" } as const;
 
@@ -86,7 +86,7 @@ function getRequestLocale<const TLocale extends string>(
 `runWithLocale` runs `fn` in an isolated `AsyncLocalStorage` scope; code below it, however deep, reads the locale with `getRequestLocale()` without passing it as an argument. Outside a scope `getRequestLocale()` returns `undefined`. Pass the supported `locales` to get the value typed as that union (a stored locale that is not exactly one of them reads as `undefined`).
 
 ```ts
-import { getRequestLocale, runWithLocale } from "typedintl/server";
+import { getRequestLocale, runWithLocale } from "@typedintl/core/server";
 
 runWithLocale("fr", () => getRequestLocale(["en", "fr"])); // "fr"
 getRequestLocale(); // undefined (outside any scope)
@@ -128,7 +128,7 @@ The locale cookie's attributes, shared by `createLocaleMiddleware`, the Hono mid
 A name, path or domain that is not valid in a cookie, or a `maxAge` that is not a safe integer, throws a `TypeError` instead of writing a broken header.
 
 ```ts
-import { createLocaleMiddleware } from "typedintl/server";
+import { createLocaleMiddleware } from "@typedintl/core/server";
 
 const withLocale = createLocaleMiddleware({
   locales: ["en", "fr"],
@@ -168,19 +168,19 @@ Build (or apply to a `Headers` object) a `Vary` value that tells shared caches t
 | `extra`          | `readonly string[]` | none                                        | Additional header names.             |
 
 ```ts
-import { createVaryHeader } from "typedintl/server";
+import { createVaryHeader } from "@typedintl/core/server";
 
 createVaryHeader(); // "Accept-Language, Cookie"
 createVaryHeader({ existing: "Origin", cookie: false, extra: ["X-Region"] }); // "Origin, Accept-Language, X-Region"
 ```
 
-## `typedintl/server/hono`
+## `@typedintl/core/server/hono`
 
 `i18nMiddleware(i18n, options?)` is the Hono equivalent of `createLocaleMiddleware` for a `defineI18n()` result. It detects the locale (`?lang=`, then the `locale` cookie, then `Accept-Language`, then the default), sets `c.var.locale`, `c.var.intl` (`await i18n.preload(locale)`: the cached `forLocale(locale)` with its catalog loaded) and `c.var.t`, runs the rest of the request inside `runWithLocale`, and adds `Vary`, `Content-Language` and, for an explicit `?lang=` choice, a `Set-Cookie`. The headers are added even when a handler (or a throwing `app.notFound`) throws: Hono copies them onto the response `app.onError` returns.
 
 ```ts
 import { Hono } from "hono";
-import { i18nMiddleware, type I18nEnv } from "typedintl/server/hono";
+import { i18nMiddleware, type I18nEnv } from "@typedintl/core/server/hono";
 import { i18n } from "./i18n.ts";
 
 const app = new Hono<I18nEnv<typeof i18n>>();
@@ -203,5 +203,5 @@ Negotiates a list of preferred tags (best first, such as `navigator.languages`) 
 
 ## Related
 
-- [`typedintl/seo`](SEO-Reference): localized routes, `hreflang` and sitemaps
+- [`@typedintl/core/seo`](SEO-Reference): localized routes, `hreflang` and sitemaps
 - [Next.js](Integrating-with-Next.js#3-detect-the-locale-in-the-proxy): detection in the proxy

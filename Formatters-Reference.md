@@ -1,7 +1,7 @@
 Locale-bound formatters over a bounded cache of `Intl` objects. Framework independent; about 2.3 KB gzipped. Guide: [Formatting dates, numbers and lists](Formatting).
 
 ```ts
-import { createIntlFormatters, type IntlFormatters } from "typedintl/intl";
+import { createIntlFormatters, type IntlFormatters } from "@typedintl/core/intl";
 ```
 
 | Export                                                                                                                                                          | Purpose                                                                   |
@@ -27,7 +27,7 @@ function createIntlFormatters(config: IntlFormattersConfig): IntlFormatters;
 | `cacheSize`       | `number`                                 | `4096`                                          | Maximum cached `Intl` instances per formatter set; `0` disables caching.                                  |
 
 ```ts
-import { createIntlFormatters } from "typedintl/intl";
+import { createIntlFormatters } from "@typedintl/core/intl";
 
 const fmt = createIntlFormatters({ locale: "en-US", timeZone: "UTC" });
 fmt.plainDate("2025-01-31"); // "Jan 31, 2025"
@@ -77,7 +77,7 @@ function getNumberFormat(
 `getDateTimeFormat`, `getRelativeTimeFormat`, `getListFormat`, `getDisplayNames` (options required), `getCollator` and `getSegmenter` have the same shape. Constructing an `Intl` object is expensive; these return a shared instance per locale and options from a bounded LRU cache (module-level by default, or the `cache` you pass). Treat the options object as immutable once passed: an unchanged object is recognized by identity, a mutated one may return a formatter built from its old contents.
 
 ```ts
-import { getNumberFormat } from "typedintl/intl";
+import { getNumberFormat } from "@typedintl/core/intl";
 
 getNumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(19.99); // "19,99 €"
 ```
@@ -85,4 +85,4 @@ getNumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(19.99); 
 ## Related
 
 - [Formatting guide](Formatting): examples for every formatter
-- [`typedintl/errors`](Errors-Reference#param-formatters): `money`, `bytes`, `duration` and others as param formatters
+- [`@typedintl/core/errors`](Errors-Reference#param-formatters): `money`, `bytes`, `duration` and others as param formatters

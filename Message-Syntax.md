@@ -2,9 +2,9 @@ A syntax adapter decides how a catalog string is formatted and, at the type leve
 
 | Syntax  | Import                     | Placeholders                 | Plurals                                                         | Rich text         | Size (gzip)                                                |
 | ------- | -------------------------- | ---------------------------- | --------------------------------------------------------------- | ----------------- | ---------------------------------------------------------- |
-| simple  | `typedintl` (default)      | `{name}`                     | Separate keys, chosen by you                                    | `<tag>text</tag>` | in the core                                                |
-| ICU     | `typedintl/syntax/icu`     | `{name}`, `{n, number}`, ... | `{n, plural, one {...} other {...}}`, `select`, `selectordinal` | `<tag>text</tag>` | 11.5 KB (3.4 KB [precompiled](#precompiling-icu-messages)) |
-| i18next | `typedintl/syntax/i18next` | `{{name}}`                   | `item_one`, `item_other` keys selected by `count`               | none              | 1.1 KB                                                     |
+| simple  | `@typedintl/core` (default)      | `{name}`                     | Separate keys, chosen by you                                    | `<tag>text</tag>` | in the core                                                |
+| ICU     | `@typedintl/core/syntax/icu`     | `{name}`, `{n, number}`, ... | `{n, plural, one {...} other {...}}`, `select`, `selectordinal` | `<tag>text</tag>` | 11.5 KB (3.4 KB [precompiled](#precompiling-icu-messages)) |
+| i18next | `@typedintl/core/syntax/i18next` | `{{name}}`                   | `item_one`, `item_other` keys selected by `count`               | none              | 1.1 KB                                                     |
 
 Choose **simple** for apps with little grammar, **ICU** when you need plurals, gender selection, numbers or dates inside messages (the standard that translation tools understand), and **i18next** when you are migrating an i18next catalog and want to keep its files as they are.
 
@@ -40,7 +40,7 @@ A name used in two places must satisfy both: `{x, number}` together with plain `
 `{name}` is replaced by a string or number parameter (`{ name }` is the same placeholder: spaces inside the braces are trimmed). Tag names are letters, digits, `_` and `-`. Unknown placeholders and non-primitive values are left as written, and the adapter never throws.
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = {
   welcome: "Welcome back, {name}. You have {count} new messages.",
@@ -60,8 +60,8 @@ inbox(3); // "3 messages"
 `icuSyntax` is a ready-to-use adapter. `createICUSyntax` lets you add named formats and tune the formatter cache. Messages are parsed with `@formatjs/icu-messageformat-parser`, compiled once per distinct template and evaluated with the platform's `Intl`.
 
 ```ts
-import { createIntl, type LocaleShape } from "typedintl";
-import { createICUSyntax } from "typedintl/syntax/icu";
+import { createIntl, type LocaleShape } from "@typedintl/core";
+import { createICUSyntax } from "@typedintl/core/syntax/icu";
 
 const en = {
   inbox: "{count, plural, =0 {No messages} one {# message} other {# messages}}",
@@ -112,9 +112,9 @@ Behavior to know about:
 
 ### Precompiling ICU messages
 
-Most of `typedintl/syntax/icu` is the ICU message parser (about 8 of its 11.5 KB gzip). If your catalogs are known at build time, parse them during the build and ship only the evaluator.
+Most of `@typedintl/core/syntax/icu` is the ICU message parser (about 8 of its 11.5 KB gzip). If your catalogs are known at build time, parse them during the build and ship only the evaluator.
 
-**With a bundler, use the build plugin.** Your code keeps `icuSyntax` from `typedintl/syntax/icu`. Nothing is generated or committed:
+**With a bundler, use the build plugin.** Your code keeps `icuSyntax` from `@typedintl/core/syntax/icu`. Nothing is generated or committed:
 
 ```ts
 // vite.config.ts
@@ -138,8 +138,8 @@ export default withTypedintl(
 
 The plugin reads `typedintl.config.ts` (`syntax: "icu"` and the `catalogs` pattern) and does two things:
 
-- **Per catalog module** (`.ts`, `.js` or `.json`), it extracts the strings statically (nothing runs), parses each template once with your app's own `typedintl` and appends `registerCompiled(...)` from `typedintl/syntax/icu/runtime` with a compact encoding of each template's IR. In large catalogs an entry reads the template from the module's own constant (`home.title`) instead of repeating it, when that provably yields the same string and makes the gzipped chunk smaller. Unchanged modules are not processed again (the client, SSR and edge builds share the work), and Vite skips every module outside the catalog directories without calling the plugin. The module's exports and types do not change. A lazily loaded locale or namespace chunk therefore carries its own IR, and the main bundle carries only the default locale's IR. The registry is realm-global and keyed by template string, so it is safe under SSR with many locales at once.
-- **In application code**, it resolves the exact specifier `typedintl/syntax/icu` to `typedintl/syntax/icu/precompiled`: the same exports (`icuSyntax`, `createICUSyntax`, ...), without the parser, reading IR from that registry. Vite does this in `resolveId` for client and SSR builds, except for imports from `node_modules` (dependencies are pre-bundled without plugins in dev, so the build matches), from inside the `typedintl` package, and from the `exclude` globs. Next uses webpack `resolve.alias` (`"typedintl/syntax/icu$"`) and Turbopack `resolveAlias`, which apply to every importer, `node_modules` included; `exclude`d importers are rewritten to import the real parser. Under Vitest the Vite plugin does not alias by default, so tests that format inline messages keep working.
+- **Per catalog module** (`.ts`, `.js` or `.json`), it extracts the strings statically (nothing runs), parses each template once with your app's own `@typedintl/core` and appends `registerCompiled(...)` from `@typedintl/core/syntax/icu/runtime` with a compact encoding of each template's IR. In large catalogs an entry reads the template from the module's own constant (`home.title`) instead of repeating it, when that provably yields the same string and makes the gzipped chunk smaller. Unchanged modules are not processed again (the client, SSR and edge builds share the work), and Vite skips every module outside the catalog directories without calling the plugin. The module's exports and types do not change. A lazily loaded locale or namespace chunk therefore carries its own IR, and the main bundle carries only the default locale's IR. The registry is realm-global and keyed by template string, so it is safe under SSR with many locales at once.
+- **In application code**, it resolves the exact specifier `@typedintl/core/syntax/icu` to `@typedintl/core/syntax/icu/precompiled`: the same exports (`icuSyntax`, `createICUSyntax`, ...), without the parser, reading IR from that registry. Vite does this in `resolveId` for client and SSR builds, except for imports from `node_modules` (dependencies are pre-bundled without plugins in dev, so the build matches), from inside the `@typedintl/core` package, and from the `exclude` globs. Next uses webpack `resolve.alias` (`"@typedintl/core/syntax/icu$"`) and Turbopack `resolveAlias`, which apply to every importer, `node_modules` included; `exclude`d importers are rewritten to import the real parser. Under Vitest the Vite plugin does not alias by default, so tests that format inline messages keep working.
 
 An invalid ICU message fails the build at its catalog `file:line:column`, and in `vite dev` it shows in the error overlay. Catalog edits hot-reload like any module. Remove the plugin and everything still works, with the parser bundled. `typedintl({ precompile: false })` and `withTypedintl(config, { precompile: false })` keep the parser and only check ICU syntax.
 
@@ -158,7 +158,7 @@ typedintl compile            # writes src/i18n/icu.compiled.ts (config: "compile
 ```ts
 // src/i18n/icu.compiled.ts
 // Generated by `typedintl compile`. Do not edit; re-run the command after changing catalogs.
-import type { ICUCompiledMessages } from "typedintl/syntax/icu/runtime";
+import type { ICUCompiledMessages } from "@typedintl/core/syntax/icu/runtime";
 
 export const compiled: ICUCompiledMessages = {
   version: 1,
@@ -170,8 +170,8 @@ export const compiled: ICUCompiledMessages = {
 
 ```ts
 // src/i18n/intl.ts
-import { createIntl } from "typedintl";
-import { createICURuntimeSyntax } from "typedintl/syntax/icu/runtime"; // 3.4 KB gzip
+import { createIntl } from "@typedintl/core";
+import { createICURuntimeSyntax } from "@typedintl/core/syntax/icu/runtime"; // 3.4 KB gzip
 import { compiled } from "./icu.compiled.js";
 
 const en = {
@@ -196,8 +196,8 @@ Your catalogs stay the source of truth: the runtime syntax has the same id (`"ic
 
 ```ts
 // src/i18n/syntax-with-parser.ts
-import { parseICU } from "typedintl/syntax/icu";
-import { createICURuntimeSyntax } from "typedintl/syntax/icu/runtime";
+import { parseICU } from "@typedintl/core/syntax/icu";
+import { createICURuntimeSyntax } from "@typedintl/core/syntax/icu/runtime";
 import { compiled } from "./icu.compiled.js";
 
 export const syntax = createICURuntimeSyntax({ compiled, parse: parseICU });
@@ -210,8 +210,8 @@ Run `typedintl compile --check` in CI to catch a stale file ([CI](CI#keep-precom
 `msg` with a selector must be told the syntax, otherwise it checks params as simple-syntax placeholders and an ICU argument such as `{count, plural, ...}` would not type-check.
 
 ```ts
-import { createIntl, msg } from "typedintl";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createIntl, msg } from "@typedintl/core";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 
 const en = {
   inbox: "{count, plural, one {# message} other {# messages}}",
@@ -269,8 +269,8 @@ The base key is typed as a virtual key: with `item_one` and `item_other` in the 
 In another locale's catalog only `_other` of a plural group is required by `LocaleShape` and `AssertLocales`: the other forms depend on that language's plural rules (Japanese has only `_other`, Russian adds `_few` and `_many`).
 
 ```ts
-import { createIntl } from "typedintl";
-import { i18nextSyntax } from "typedintl/syntax/i18next";
+import { createIntl } from "@typedintl/core";
+import { i18nextSyntax } from "@typedintl/core/syntax/i18next";
 
 const en = {
   item_one: "{{count}} item in {{cart}}",
@@ -308,7 +308,7 @@ Not supported: context keys (`friend_male` with `context`), nesting with `$t(...
 Tags in a message become typed renderers. Each tag name in the message is a required parameter whose value is a function from the tag's children to anything.
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = {
   terms: "I accept the <link>terms</link> and <b>privacy policy</b>.",
@@ -355,10 +355,10 @@ In React, see [React](Integrating-with-React) for returning JSX from renderers.
 
 ## Formatting outside messages
 
-For numbers and dates that do not live in a message, `typedintl/intl` provides locale-bound formatters over a bounded cache of `Intl` objects.
+For numbers and dates that do not live in a message, `@typedintl/core/intl` provides locale-bound formatters over a bounded cache of `Intl` objects.
 
 ```ts
-import { createIntlFormatters } from "typedintl/intl";
+import { createIntlFormatters } from "@typedintl/core/intl";
 
 const fmt = createIntlFormatters({
   locale: "en-US",
@@ -384,7 +384,7 @@ fmt.truncateGraphemes("Hello 👩‍👩‍👧", 7, "…"); // never splits an 
 A syntax adapter is an object with an `id` and a `format` function. Register parameter types by augmenting `SyntaxParamMap`; unknown syntaxes get an index signature (`Record<string, unknown>`) for params, so calls compile but are not checked.
 
 ```ts
-import { createIntl, type SyntaxAdapter } from "typedintl";
+import { createIntl, type SyntaxAdapter } from "@typedintl/core";
 
 const shout: SyntaxAdapter<"shout"> = {
   id: "shout",

@@ -7,7 +7,7 @@ The catalog of common type errors (a misspelled key, a missing or extra paramete
 Key, selector and scope types expand at most 8 levels of nested objects. Past that, the key union contains a marker instead of silently losing keys:
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = {
   a: { b: { c: { d: { e: { f: { g: { h: { i: "deep" } } } } } } } },
@@ -49,8 +49,8 @@ The runtime has no such limits (the parser itself allows nesting to 32 levels), 
 ICU's `spellout`, `duration` and `ordinal` argument types (and anything else that is not `number`, `date`, `time`, `plural`, `selectordinal` or `select`) are not supported by the runtime. They are also reported when you call the message:
 
 ```ts
-import { createIntl } from "typedintl";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createIntl } from "@typedintl/core";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 
 const en = { spelled: "{n, spellout}" } as const;
 const intl = createIntl({
@@ -74,8 +74,8 @@ For spelled-out numbers, format in code (for example with `Intl.NumberFormat` an
 ICU requires an `other` case in every `select`, `plural` and `selectordinal`. Without one the message fails to type-check, through a required ``[typedintl] select/plural needs an `other` case`` key that names the argument:
 
 ```ts
-import { createIntl } from "typedintl";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createIntl } from "@typedintl/core";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 
 const en = { pronoun: "{who, select, male {He} female {She}}" } as const;
 const intl = createIntl({
@@ -113,7 +113,7 @@ If a single call reports "Type instantiation is excessively deep and possibly in
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `[typedintl] Unknown locale "xx"`                                               | `setLocale` called with a locale that is not in `locales` (or has no catalog and no `load`).                                                                                                                                        |
 | `[typedintl] Missing <IntlProvider>`                                            | A React hook ran outside a provider. Wrap the tree, and in Next.js use the client wrapper from [Next.js](Integrating-with-Next.js).                                                                                                 |
-| `setRequestLocale() called outside a React Server Component request scope`      | You called it in a route handler, Server Action or script. Use `runWithLocale(locale, fn)` from `typedintl/server`.                                                                                                                 |
+| `setRequestLocale() called outside a React Server Component request scope`      | You called it in a route handler, Server Action or script. Use `runWithLocale(locale, fn)` from `@typedintl/core/server`.                                                                                                                 |
 | `setRequestLocale("x") conflicts with the enclosing runWithLocale("y") scope`   | Two different locales for one request. Pass the right one to `runWithLocale`.                                                                                                                                                       |
 | `useTranslations is a client API; use it in a "use client" component`           | A client-only export (`useTranslations`, `useLocale`, `IntlProvider`, `T`, ...) ran in the React Server Components graph. Use `await getTranslations()` / `await getLocale()` there, or move the code into a `"use client"` module. |
 | `getPathname(): refusing "javascript:..."`                                      | `getPathname` only passes through http(s), mailto and tel URLs. Other schemes throw (in any letter case) instead of producing a URL for `redirect()`.                                                                               |
@@ -121,7 +121,7 @@ If a single call reports "Type instantiation is excessively deep and possibly in
 | `getTranslations(): unsupported locale "x"` (`RangeError`, client and server)   | The explicit `locale` is not in `locales`. Both builds reject it; omit it (or pass `""`) to use the active locale.                                                                                                                  |
 | `Missing route param "id" for pattern "/users/[id]"`                            | A localized route with a dynamic segment was built without a value. Pass `params`, or a concrete path.                                                                                                                              |
 | `Maximum ICU nesting depth (32) exceeded`, `Unexpected '}'`                     | Malformed ICU message; fix the catalog string.                                                                                                                                                                                      |
-| `Compiled ICU messages have IR version 2, but this typedintl runtime expects 1` | `createICURuntimeSyntax` got output of `typedintl compile` from a different typedintl version. Install matching versions of `typedintl` and `@typedintl/cli`, then re-run `typedintl compile`.                                      |
+| `Compiled ICU messages have IR version 2, but this typedintl runtime expects 1` | `createICURuntimeSyntax` got output of `typedintl compile` from a different typedintl version. Install matching versions of `@typedintl/core` and `@typedintl/cli`, then re-run `typedintl compile`.                                      |
 | A key is returned instead of text                                               | The key is missing from the whole fallback chain. Check `onMissing`, or run `typedintl check`.                                                                                                                                      |
 | `[typedintl] useTranslations(promise) needs React 19`                           | `useTranslations(promise)` suspends with React 19's `use`, which React 18 lacks. Await the promise in a loader or effect and call `useTranslations()` without it, or upgrade React.                                                 |
 | Client Components render the default locale on the server in Next.js            | A lazily loaded locale is not in the client bundle during SSR. Pass `messages={await getMessages()}` to the `IntlProvider` in the `[locale]` layout. See [Next.js](Integrating-with-Next.js).                                       |
@@ -146,10 +146,10 @@ If a single call reports "Type instantiation is excessively deep and possibly in
 
 ## Module and compiler setup
 
-**`Cannot find module 'typedintl/server' or its corresponding type declarations`.** Subpath exports need a modern resolver. Use `"moduleResolution": "bundler"` (apps with a bundler) or `"node16"` / `"nodenext"` (Node ESM). Message params are typed the same under all three. The legacy `"node"` (node10) resolver ignores `exports` and cannot find any subpath.
+**`Cannot find module '@typedintl/core/server' or its corresponding type declarations`.** Subpath exports need a modern resolver. Use `"moduleResolution": "bundler"` (apps with a bundler) or `"node16"` / `"nodenext"` (Node ESM). Message params are typed the same under all three. The legacy `"node"` (node10) resolver ignores `exports` and cannot find any subpath.
 
 **`require() of ES Module` or `Cannot use import statement outside a module`.** typedintl is ESM only; there is no CommonJS build. Use `"type": "module"` or a bundler, and `import` it. (Node 22.12+ can `require()` synchronous ES modules, but the supported way to consume typedintl is `import`.)
 
 **Errors about `Object.hasOwn`, `Array.prototype.at`, `Intl.Segmenter` or similar.** Set `"lib"` to `es2022` or newer (`es2024` is fine). For `Intl.Segmenter` (used by `truncateGraphemes`) also make sure your runtime supports it.
 
-**Peer dependency warnings.** `react`, `next`, `zod` and `@types/react` are optional peers. You only need the ones for subpaths you import: `react` for `typedintl/providers/react`, `next` for `typedintl/providers/next`, and `zod` only if you use the Zod error maps.
+**Peer dependency warnings.** `react`, `next`, `zod` and `@types/react` are optional peers. You only need the ones for subpaths you import: `react` for `@typedintl/core/providers/react`, `next` for `@typedintl/core/providers/next`, and `zod` only if you use the Zod error maps.

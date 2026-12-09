@@ -5,7 +5,7 @@ The code below is copied from [`examples/react-vite`](https://github.com/Kentako
 ## Prerequisites
 
 - React 19 (Suspense with `useTranslations(ns, promise)` uses `use`; on React 18 that call throws), Vite, TypeScript 5.4 or newer.
-- `pnpm add typedintl react-hook-form zod` and `pnpm add -D @typedintl/cli`. Node 22.18 or newer to load `typedintl.config.ts` in the CLI.
+- `pnpm add @typedintl/core react-hook-form zod` and `pnpm add -D @typedintl/cli`. Node 22.18 or newer to load `typedintl.config.ts` in the CLI.
 
 ## File layout
 
@@ -31,7 +31,7 @@ The error contract (`apiErrors`) lives in a package shared with the backend, [`e
 
 ```ts
 // typedintl.config.ts
-import { defineConfig } from "typedintl/config";
+import { defineConfig } from "@typedintl/core/config";
 
 // Read by the app (`defineI18n({ config })`), the CLI (`typedintl check`) and the Vite plugin.
 export default defineConfig({
@@ -59,9 +59,9 @@ export default defineConfig({ plugins: [typedintl(), react()] });
 ```ts
 // src/i18n/index.ts
 import { apiErrors } from "@typedintl-examples/api-contract";
-import { bindErrors } from "typedintl/errors";
-import { defineI18n, glob, type LocaleOf } from "typedintl/providers/react";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { bindErrors } from "@typedintl/core/errors";
+import { defineI18n, glob, type LocaleOf } from "@typedintl/core/providers/react";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 import config from "../../typedintl.config";
 import * as en from "./locales/en";
 
@@ -91,7 +91,7 @@ export { signup } from "./signup";
 
 - `config` carries the locales, the default and the lazy namespaces. The CLI reads the same file, so the app and `typedintl check` always agree.
 - `glob()` wraps `import.meta.glob`: each non-default catalog is its own chunk, and `checkout` (listed in `lazy`) loads on `i18n.intl.loadNamespace("checkout")`. Switching to a lazy locale (or loading a namespace) also loads the lazy locales of its fallback chain (BCP 47 parents such as `de` for `de-AT`, `fallbackLocale`, the default locale), so a missing key always falls back to text that is in memory. The `!./locales/en/**` pattern keeps the default locale, which the barrel already bundles, out of the glob; without it Vite warns that those dynamic imports are ineffective.
-- `syntax: icuSyntax` is the plain ICU adapter. `typedintl()` from `@typedintl/cli/vite` resolves `typedintl/syntax/icu` to its parser-free build and appends each catalog's precompiled messages to that catalog module, so the German chunks carry their own IR and the parser is not in the bundle (`pnpm build` runs `scripts/assert-no-icu-parser.mjs` to prove it). Nothing is generated or committed; remove the plugin and the app still works, with the parser bundled. See [Precompiling ICU](Message-Syntax#precompiling-icu-messages).
+- `syntax: icuSyntax` is the plain ICU adapter. `typedintl()` from `@typedintl/cli/vite` resolves `@typedintl/core/syntax/icu` to its parser-free build and appends each catalog's precompiled messages to that catalog module, so the German chunks carry their own IR and the parser is not in the bundle (`pnpm build` runs `scripts/assert-no-icu-parser.mjs` to prove it). Nothing is generated or committed; remove the plugin and the app still works, with the parser bundled. See [Precompiling ICU](Message-Syntax#precompiling-icu-messages).
 - `errors: bindErrors(apiErrors)` checks the `errors` section of the default catalog against the contract and adds `useErrorClient()`.
 
 **`package.json`** (scripts)
@@ -254,7 +254,7 @@ export function App() {
 ```ts
 // src/api.ts
 import { apiErrors } from "@typedintl-examples/api-contract";
-import { createProblems } from "typedintl/errors";
+import { createProblems } from "@typedintl/core/errors";
 import type { SignUpValues } from "./components/signup-form";
 
 const problems = createProblems(apiErrors);
@@ -290,7 +290,7 @@ import {
   createZodV4ErrorMap,
   formatFieldError,
   typedResolver,
-} from "typedintl/forms";
+} from "@typedintl/core/forms";
 import * as z from "zod";
 import { signUp } from "../api";
 import { useErrorClient, useTranslations } from "../i18n";
@@ -355,7 +355,7 @@ export function SignUpForm() {
 ```ts
 // src/i18n/locales/en/errors.ts
 import { apiErrors } from "@typedintl-examples/api-contract";
-import { errorMessages } from "typedintl/errors";
+import { errorMessages } from "@typedintl/core/errors";
 
 // Every API error code of the contract, plus the generic copy, checked against the registry where
 // it is written: a missing code, an undeclared {param} or a wrong placeholder type is a compile
@@ -423,14 +423,14 @@ This is a client-only app, so there is no hydration step. If you later add SSR, 
 ## Testing
 
 - Component tests: build a throwaway instance with `createTestIntl` and wrap the component with `createReactIntl(testIntl).IntlProvider` (see [React](Integrating-with-React)). Assert on `testIntl.missing`.
-- Vitest loads `vite.config.ts`, plugin included. Under Vitest (`VITEST` set, or `mode: "test"`) `typedintl()` still precompiles catalogs but leaves `typedintl/syntax/icu`, with its parser, in place, so `createTestIntl` with inline ICU messages formats as usual. `typedintl({ precompile: true })` aliases in tests too.
+- Vitest loads `vite.config.ts`, plugin included. Under Vitest (`VITEST` set, or `mode: "test"`) `typedintl()` still precompiles catalogs but leaves `@typedintl/core/syntax/icu`, with its parser, in place, so `createTestIntl` with inline ICU messages formats as usual. `typedintl({ precompile: true })` aliases in tests too.
 - Run `pnpm build` to check types, ICU syntax and the parser-free bundle in one go.
 
 ## Common pitfalls
 
 - **Every `t()` argument is `never`.** The instance module and a module it depends on import each other. Keep catalog modules free of imports from the instance.
 - **A new promise on every render.** Always use `intl.loadNamespace` (cached) or a module-level promise with `useTranslations(ns, promise)`.
-- **`typedintl/server` in the browser.** It uses `node:async_hooks`. Detect on the client with `i18n.ready()`, which reads `navigator.languages`.
+- **`@typedintl/core/server` in the browser.** It uses `node:async_hooks`. Detect on the client with `i18n.ready()`, which reads `navigator.languages`.
 - **A catalog the plugin cannot read statically.** Values built at runtime (function calls, template literals with `${}`, imports from non-catalog modules, `let` bindings, top-level statements that change an export) cannot be fully precompiled. The plugin warns and that one catalog module keeps the parser, so it stays correct but its chunk is larger.
-- **Formatting strings that are not in a catalog** (from a TMS or a user) needs the parser: list the modules that do it in `typedintl({ exclude: ["src/admin/**"] })`. Imports of `typedintl/syntax/icu` from `node_modules` always keep it.
+- **Formatting strings that are not in a catalog** (from a TMS or a user) needs the parser: list the modules that do it in `typedintl({ exclude: ["src/admin/**"] })`. Imports of `@typedintl/core/syntax/icu` from `node_modules` always keep it.
 - **The default locale is not lazy.** Its catalog types `t()`, so it is bundled inline. Keep it small and shared.

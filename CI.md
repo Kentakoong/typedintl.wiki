@@ -38,7 +38,7 @@ The action never runs an unpinned `latest`:
 2. Otherwise `npx --yes @typedintl/cli@<version>`, with the version from the `version` input, then your lockfile (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lock`), then the range in `package.json`.
 3. Otherwise the step fails and asks you to add `@typedintl/cli` as a devDependency.
 
-Install `@typedintl/cli` (and `typedintl`, its peer dependency) as dev dependencies so that CI runs the version your lockfile pins.
+Install `@typedintl/cli` (and `@typedintl/core`, its peer dependency) as dev dependencies so that CI runs the version your lockfile pins.
 
 ### Extra arguments
 
@@ -158,6 +158,6 @@ When a TMS integration or a translator opens a pull request with imported catalo
 ## Recommended setup
 
 1. Commit a `typedintl.config.ts` or `typedintl.config.json` so CI and local runs agree (their defaults differ; a JSON config rejects unknown keys). See [CLI](CLI-Reference#configuration).
-2. Add `@typedintl/cli` to `devDependencies` (next to `typedintl`, its peer dependency).
+2. Add `@typedintl/cli` to `devDependencies` (next to `@typedintl/core`, its peer dependency).
 3. Type your non-default locales with `LocaleShape` so the compiler already catches missing keys (see [Getting started](Getting-Started#type-every-other-locale-with-localeshape)), and let `typedintl check` catch what types cannot: unused keys, placeholder mismatches, call-site params for JSON catalogs, plural categories and hardcoded text.
 4. Start with `warning` severities, fix the backlog, then turn on `--fail-on-warnings`.

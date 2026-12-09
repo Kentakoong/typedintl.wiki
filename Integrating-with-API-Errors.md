@@ -1,10 +1,10 @@
 This guide shows how to turn the errors your backend returns, whichever protocol it speaks, into translated messages and field errors. Pick the adapters for your backend, keep one `errors` namespace in your catalog, and call `resolve` where you display errors. For form libraries see [Forms](Integrating-with-Forms).
 
-`typedintl/errors` turns whatever an API sends back into a translated message, an error code and a list of field errors, in the active locale. It is a pure function over your typedintl instance: no state, no I/O, and it never throws.
+`@typedintl/core/errors` turns whatever an API sends back into a translated message, an error code and a list of field errors, in the active locale. It is a pure function over your typedintl instance: no state, no I/O, and it never throws.
 
 ```ts
-import { createIntl } from "typedintl";
-import { createErrorResolver, structuredCodeAdapter } from "typedintl/errors";
+import { createIntl } from "@typedintl/core";
+import { createErrorResolver, structuredCodeAdapter } from "@typedintl/core/errors";
 
 const en = {
   errors: {
@@ -61,7 +61,7 @@ Agree on codes with the backend team (dotted lowercase works best because it nes
 Each adapter reads the raw value your client library gives you. Pass the error object itself, there is nothing to unwrap.
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 import {
   createErrorResolver,
   graphqlAdapter,
@@ -69,7 +69,7 @@ import {
   rfc9457Adapter,
   structuredCodeAdapter,
   trpcZodAdapter,
-} from "typedintl/errors";
+} from "@typedintl/core/errors";
 
 const en = {
   errors: {
@@ -187,8 +187,8 @@ All keys live under the namespace `errors` (change it with `namespace`, use `""`
 Code segments are split on `.`, `:`, `/` and `_`. Lookups are tried as written and then lowercased.
 
 ```ts
-import { createIntl } from "typedintl";
-import { createErrorResolver, structuredCodeAdapter } from "typedintl/errors";
+import { createIntl } from "@typedintl/core";
+import { createErrorResolver, structuredCodeAdapter } from "@typedintl/core/errors";
 
 const en = {
   errors: {
@@ -217,12 +217,12 @@ Each field error is resolved with the domain `validation`, so the keys are `erro
 Field **labels** come from a root-level `fields` object in your catalog (note: not under `errors`): `fields.email` or `fields.items.name` (array indices are dropped from the label path). When a label exists, `{field}` and `{label}` are available as params in the field's message.
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 import {
   createErrorResolver,
   rfc9457Adapter,
   structuredCodeAdapter,
-} from "typedintl/errors";
+} from "@typedintl/core/errors";
 
 const en = {
   errors: {
@@ -288,7 +288,7 @@ Details:
 Write your own adapter by implementing `ErrorWireAdapter`: an object with `parse(rawError, context?)` that returns a `NormalizedError` or `undefined`. `parse` receives the raw, untrusted value as `unknown`, so it must check the shape itself; an adapter typed for a narrower input (`ErrorWireAdapter<LegacyError>`) is rejected by `createErrorResolver`. `context` is `{ registry }` when an error client calls the adapter and `undefined` in the resolver. A throwing adapter is skipped, and the next one tries.
 
 ```ts
-import type { ErrorWireAdapter } from "typedintl/errors";
+import type { ErrorWireAdapter } from "@typedintl/core/errors";
 
 interface LegacyError {
   err_no: number;
@@ -324,13 +324,13 @@ export const legacyAdapter: ErrorWireAdapter = {
 Error params arrive as JSON. Use `paramFormatters` to format them for the locale. The package ships `bytes`, `money`, `plainDate`, `datetime`, `duration`, `list` and `currencyName`:
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 import {
   bytes,
   createErrorResolver,
   money,
   structuredCodeAdapter,
-} from "typedintl/errors";
+} from "@typedintl/core/errors";
 
 const en = {
   errors: {
@@ -365,7 +365,7 @@ resolver.resolve({
 `VerifyErrorMessages<Catalog, Contract>` is a compile-time check. Declare the codes your API can return and the params each carries. The type is `true` when the catalog translates every code and uses only the declared placeholders, and otherwise lists the problems.
 
 ```ts
-import type { VerifyErrorMessages } from "typedintl/errors";
+import type { VerifyErrorMessages } from "@typedintl/core/errors";
 
 const en = {
   errors: {
@@ -396,8 +396,8 @@ A contract value of `undefined` means "no params". Use a prefix other than `erro
 Placeholders are read with your message syntax: the fourth type parameter, which defaults to the syntax registered through `Register` (else `"simple"`). Pass it explicitly when nothing is registered, so an ICU plural yields its `count` argument instead of a bogus placeholder:
 
 ```ts
-import type { VerifyErrorMessages } from "typedintl/errors";
-import type {} from "typedintl/syntax/icu";
+import type { VerifyErrorMessages } from "@typedintl/core/errors";
+import type {} from "@typedintl/core/syntax/icu";
 
 const en = {
   errors: {

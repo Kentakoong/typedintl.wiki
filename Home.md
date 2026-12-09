@@ -5,14 +5,14 @@ New here? Read [Getting started](Getting-Started), then the guide for the thing 
 ## Quick start
 
 ```bash
-pnpm add typedintl
+pnpm add @typedintl/core
 # optional: the CI checker and migrator
 pnpm add -D @typedintl/cli
 ```
 
 ```tsx
 // i18n.ts
-import { defineI18n } from "typedintl/providers/react";
+import { defineI18n } from "@typedintl/core/providers/react";
 export const { IntlProvider, useTranslations, useLocale } = defineI18n({
   messages: { hello: "Hello, {name}!" }, // default locale "en", built-in simple syntax
   load: { de: { hello: "Hallo, {name}!" } },
@@ -63,20 +63,20 @@ export const App = () => (
 
 ### Reference
 
-- [Core](Core-Reference): `typedintl` and `typedintl/config`
-- [Formatters](Formatters-Reference): `typedintl/intl`
-- [Server](Server-Reference): `typedintl/server` and `typedintl/server/hono`
-- [SEO](SEO-Reference): `typedintl/seo`
+- [Core](Core-Reference): `@typedintl/core` and `@typedintl/core/config`
+- [Formatters](Formatters-Reference): `@typedintl/core/intl`
+- [Server](Server-Reference): `@typedintl/core/server` and `@typedintl/core/server/hono`
+- [SEO](SEO-Reference): `@typedintl/core/seo`
 - [Syntaxes](Syntax-Reference): ICU, ICU runtime and i18next
-- [React](React-Reference): `typedintl/providers/react` and `typedintl/providers/tanstack-start`
-- [Next.js](Next.js-Reference): `typedintl/providers/next` and `typedintl/next`
-- [Forms](Forms-Reference): `typedintl/forms`
+- [React](React-Reference): `@typedintl/core/providers/react` and `@typedintl/core/providers/tanstack-start`
+- [Next.js](Next.js-Reference): `@typedintl/core/providers/next` and `@typedintl/core/next`
+- [Forms](Forms-Reference): `@typedintl/core/forms`
 - [CLI](CLI-Reference): commands, flags, config schema, rules, exit codes
 
 ### Error contract
 
 - [Error contract guide](Error-Contract): one typed registry of API error codes for the server (`createProblems`, RFC 9457) and the client (`createErrorClient`, `useErrorClient`)
-- [Errors reference](Errors-Reference): `typedintl/errors`
+- [Errors reference](Errors-Reference): `@typedintl/core/errors`
 - [API errors](Integrating-with-API-Errors): RFC 9457, tRPC, GraphQL, gRPC-Web and the message-key convention
 - [Go](Error-Contract-in-Go): `gen errors --lang go`, typed constructors and `WriteProblem` for `net/http`, Gin and Echo
 - [Python](Error-Contract-in-Python): `gen errors --lang py`, stdlib-only constructors and `problem_response` for FastAPI
@@ -92,19 +92,19 @@ One page per entry point: signatures, option tables with defaults and short exam
 
 | Import                                                   | Page                                                                                                             |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `typedintl`                                              | [Core](Core-Reference): `defineI18n`, `glob`, `createIntl`, `IntlInstance`, `t`, `msg`, `createTestIntl` |
-| `typedintl/config`                                       | [Core](Core-Reference#typedintlconfig): `defineConfig` for `typedintl.config.ts`                         |
-| `typedintl/intl`                                         | [Formatters](Formatters-Reference)                                                                                  |
-| `typedintl/server`                                       | [Server](Server-Reference): locale detection, request scope, `Vary`                                           |
-| `typedintl/server/hono`                                  | [Server](Server-Reference#typedintlserverhono): Hono `i18nMiddleware`                                         |
-| `typedintl/seo`                                          | [SEO](SEO-Reference): localized routes, `hreflang`, sitemaps, `lang` and `dir`                                |
-| `typedintl/syntax/icu`, `.../icu/runtime`, `.../i18next` | [Syntaxes](Syntax-Reference)                                                                                  |
-| `typedintl/providers/react`                              | [React](React-Reference)                                                                                      |
-| `typedintl/providers/tanstack-start`                     | [React](React-Reference#tanstack-start): `localeMiddleware`                                                   |
-| `typedintl/providers/next`                               | [Next.js](Next.js-Reference): client and server entries                                                          |
-| `typedintl/next`                                         | [Next.js](Next.js-Reference#createproxyi18n-options): `createProxy`                                              |
-| `typedintl/errors`                                       | [Errors](Errors-Reference)                                                                                    |
-| `typedintl/forms`                                        | [Forms](Forms-Reference)                                                                                      |
+| `@typedintl/core`                                              | [Core](Core-Reference): `defineI18n`, `glob`, `createIntl`, `IntlInstance`, `t`, `msg`, `createTestIntl` |
+| `@typedintl/core/config`                                       | [Core](Core-Reference#typedintlconfig): `defineConfig` for `typedintl.config.ts`                         |
+| `@typedintl/core/intl`                                         | [Formatters](Formatters-Reference)                                                                                  |
+| `@typedintl/core/server`                                       | [Server](Server-Reference): locale detection, request scope, `Vary`                                           |
+| `@typedintl/core/server/hono`                                  | [Server](Server-Reference#typedintlcoreserverhono): Hono `i18nMiddleware`                                         |
+| `@typedintl/core/seo`                                          | [SEO](SEO-Reference): localized routes, `hreflang`, sitemaps, `lang` and `dir`                                |
+| `@typedintl/core/syntax/icu`, `.../icu/runtime`, `.../i18next` | [Syntaxes](Syntax-Reference)                                                                                  |
+| `@typedintl/core/providers/react`                              | [React](React-Reference)                                                                                      |
+| `@typedintl/core/providers/tanstack-start`                     | [React](React-Reference#tanstack-start): `localeMiddleware`                                                   |
+| `@typedintl/core/providers/next`                               | [Next.js](Next.js-Reference): client and server entries                                                          |
+| `@typedintl/core/next`                                         | [Next.js](Next.js-Reference#createproxyi18n-options): `createProxy`                                              |
+| `@typedintl/core/errors`                                       | [Errors](Errors-Reference)                                                                                    |
+| `@typedintl/core/forms`                                        | [Forms](Forms-Reference)                                                                                      |
 | `@typedintl/cli`                                         | [CLI](CLI-Reference): commands, flags, config schema, rules, exit codes                                       |
 
 ### Framework presets
@@ -113,11 +113,11 @@ Each preset takes the `defineI18n()` result. These are the canonical imports; th
 
 | Framework      | Import                               | What it adds                                                                                                        |
 | -------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Hono           | `typedintl/server/hono`              | `i18nMiddleware(i18n)` (locale per request, `Vary`, `Content-Language`) and `problemHandler(problems)`.             |
-| Next.js        | `typedintl/providers/next`           | `createNextIntl(i18n, options)`: server and client builds, `Link`, routes, `getErrorClient` / `useErrorClient`.     |
-| Next.js proxy  | `typedintl/next`                     | `createProxy(i18n, { routes })` for `proxy.ts`. A separate entry so the proxy bundle has no React or `next/*` code. |
-| TanStack Start | `typedintl/providers/tanstack-start` | `localeMiddleware(i18n)` for `start.ts`.                                                                            |
-| React (SPA)    | `typedintl/providers/react`          | `defineI18n` with bound hooks and `useErrorClient`.                                                                 |
+| Hono           | `@typedintl/core/server/hono`              | `i18nMiddleware(i18n)` (locale per request, `Vary`, `Content-Language`) and `problemHandler(problems)`.             |
+| Next.js        | `@typedintl/core/providers/next`           | `createNextIntl(i18n, options)`: server and client builds, `Link`, routes, `getErrorClient` / `useErrorClient`.     |
+| Next.js proxy  | `@typedintl/core/next`                     | `createProxy(i18n, { routes })` for `proxy.ts`. A separate entry so the proxy bundle has no React or `next/*` code. |
+| TanStack Start | `@typedintl/core/providers/tanstack-start` | `localeMiddleware(i18n)` for `start.ts`.                                                                            |
+| React (SPA)    | `@typedintl/core/providers/react`          | `defineI18n` with bound hooks and `useErrorClient`.                                                                 |
 
 ## Examples
 

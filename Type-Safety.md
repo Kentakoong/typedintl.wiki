@@ -18,7 +18,7 @@ typedintl has no code generation. Every guarantee below comes from TypeScript ty
 Write the default catalog with `as const`. TypeScript then keeps each message as a string literal type and the library parses it at the type level: `"Hello {name}"` requires `{ name: string | number }`, and anything else is an error.
 
 ```ts
-import { createIntl, type LocaleShape } from "typedintl";
+import { createIntl, type LocaleShape } from "@typedintl/core";
 
 const en = { greeting: "Hello {name}", nav: { home: "Home" } } as const;
 const fr: LocaleShape<typeof en> = {
@@ -41,7 +41,7 @@ Parameters are **exact**: a parameter the message does not use is rejected, beca
 Selectors are the editor-friendly form of a key. They autocomplete by property access and rename safely:
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = { home: { title: "Welcome, {name}" } } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -54,8 +54,8 @@ intl.t(($) => $.home.title, { name: "Ada" });
 `msg` creates a JSON-serializable descriptor that can cross a network, sit in a database or be returned from a function, and be translated later with the viewer's locale. `t(descriptor)` checks the key and params against the instance's catalog when you finally call it. To check at creation, pass the catalog type, and for ICU catalogs the syntax id:
 
 ```ts
-import { createIntl, msg } from "typedintl";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createIntl, msg } from "@typedintl/core";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 
 const en = {
   inbox: "{count, plural, one {# message} other {# messages}}",
@@ -74,11 +74,11 @@ intl.t(unchecked);
 
 ## Registering one instance
 
-`intl.t` is always fully typed. Exports that are not bound to an instance (the React hooks from `typedintl/providers/react`, `createErrorResolver`, `tiError`) accept any key unless told the catalog. In an app with a single instance, augment `Register` once and they all pick up its catalog, locales and syntax:
+`intl.t` is always fully typed. Exports that are not bound to an instance (the React hooks from `@typedintl/core/providers/react`, `createErrorResolver`, `tiError`) accept any key unless told the catalog. In an app with a single instance, augment `Register` once and they all pick up its catalog, locales and syntax:
 
 ```ts
 // src/i18n.ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = { greeting: "Hello {name}", auth: { title: "Sign in" } } as const;
 
@@ -87,7 +87,7 @@ export const intl = createIntl({
   locales: { en, fr: en },
 });
 
-declare module "typedintl" {
+declare module "@typedintl/core" {
   interface Register {
     intl: typeof intl;
   }
@@ -96,7 +96,7 @@ declare module "typedintl" {
 
 ```tsx
 // src/title.tsx
-import { T, useLocale, useTranslations } from "typedintl/providers/react";
+import { T, useLocale, useTranslations } from "@typedintl/core/providers/react";
 
 export function Title() {
   const t = useTranslations();
@@ -126,7 +126,7 @@ When an app has several instances, or you prefer explicit modules over global au
 `defineLocalizedRoutes` with `pathnames` makes `withLocale` and `build` accept only known routes, and infers the params from the route's dynamic segments (`[id]` requires `id`, `[...slug]` requires `slug`, `[[...slug]]` makes it optional):
 
 ```ts
-import { defineLocalizedRoutes } from "typedintl/seo";
+import { defineLocalizedRoutes } from "@typedintl/core/seo";
 
 const routes = defineLocalizedRoutes({
   locales: ["en", "de"],
@@ -163,7 +163,7 @@ The examples below compile as written: each error is marked with `// @ts-expect-
 ### A misspelled key
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = { greeting: "Hello {name}", nav: { home: "Home" } } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -181,7 +181,7 @@ Fix the key. Keys are dotted paths to string leaves; a path to an object (`"nav"
 ### A missing required parameter
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = { greeting: "Hello {name}" } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -199,7 +199,7 @@ This message is misleading: it comes from the descriptor overload. When a string
 ### An extra or misspelled parameter
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = { greeting: "Hello {name}" } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -220,8 +220,8 @@ Parameters are exact. An unused parameter is an error on purpose: it usually mea
 ### The wrong type for a parameter
 
 ```ts
-import { createIntl } from "typedintl";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createIntl } from "@typedintl/core";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 
 const en = {
   inbox: "{count, plural, one {# message} other {# messages}}",
@@ -255,7 +255,7 @@ The same symptom appears when the default catalog is typed as a plain `Record<st
 ### A locale is missing a key
 
 ```ts
-import type { LocaleShape } from "typedintl";
+import type { LocaleShape } from "@typedintl/core";
 
 const en = { nav: { home: "Home", about: "About" } } as const;
 
@@ -274,7 +274,7 @@ Add the key. If an array may legitimately have a different length in some locale
 ### `setLocale` rejects a locale
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = { hi: "Hi" } as const;
 const intl = createIntl({
@@ -295,7 +295,7 @@ At runtime, `setLocale` with a locale that is not in `locales` rejects with `[ty
 ### Rich text: a renderer is required
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = { terms: "Accept the <link>terms</link>" } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -317,7 +317,7 @@ A message with tags needs one renderer per tag name. If every renderer returns a
 ### `msg` with a selector and ICU
 
 ```ts
-import { msg } from "typedintl";
+import { msg } from "@typedintl/core";
 
 const en = { inbox: "{count, plural, one {#} other {#}}" } as const;
 

@@ -5,7 +5,7 @@ typedintl is designed so that most mistakes never reach a test: a wrong key or p
 `createTestIntl` takes the same options as `createIntl`, with defaults for everything, and records every missing-translation event in `intl.missing`.
 
 ```ts
-import { createTestIntl } from "typedintl";
+import { createTestIntl } from "@typedintl/core";
 import { expect, it } from "vitest";
 
 it("greets by name", () => {
@@ -26,8 +26,8 @@ it("greets by name", () => {
 Prefer testing against your real catalogs over inline fixtures, because that also tests the catalogs:
 
 ```ts
-import { createTestIntl } from "typedintl";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createTestIntl } from "@typedintl/core";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 import { expect, it } from "vitest";
 
 const en = {
@@ -64,7 +64,7 @@ A missing key does not throw: `t()` returns the key and reports the event (why).
 **Assert on `intl.missing`** after the code under test ran:
 
 ```ts
-import { createTestIntl } from "typedintl";
+import { createTestIntl } from "@typedintl/core";
 import { expect, it } from "vitest";
 
 const en = { greeting: "Hello" } as const;
@@ -84,7 +84,7 @@ Events carry `locale`, `key`, and, when relevant, `fallbackLocale` (served from 
 **Throw from `onMissing`** to turn every miss into a failing test. Put it in a shared helper and use it for the whole suite:
 
 ```ts
-import { createIntl, type CreateIntlOptions } from "typedintl";
+import { createIntl, type CreateIntlOptions } from "@typedintl/core";
 
 export function createStrictIntl<
   TLocales extends Record<string, object | undefined>,
@@ -107,8 +107,8 @@ To make a missing key visible in rendered output instead, use `missing`: `missin
 Parity between locales is already a compile-time check (`LocaleShape`) and a CLI check (`missing-key`), so a test for it is rarely needed. A useful runtime test is that every locale **renders** a representative message without errors, because ICU syntax errors in a translation are only discovered when formatted:
 
 ```ts
-import { createTestIntl } from "typedintl";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createTestIntl } from "@typedintl/core";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 import { expect, it } from "vitest";
 
 const locales = {
@@ -139,8 +139,8 @@ Render the component inside an `IntlProvider` that holds a test instance. `rende
 
 ```tsx
 import { renderToStaticMarkup } from "react-dom/server";
-import { createIntl, createTestIntl } from "typedintl";
-import { IntlProvider, createReactIntl } from "typedintl/providers/react";
+import { createIntl, createTestIntl } from "@typedintl/core";
+import { IntlProvider, createReactIntl } from "@typedintl/core/providers/react";
 import { expect, it } from "vitest";
 
 const en = { cart: { title: "Your cart", count: "{n} items" } } as const;
@@ -177,8 +177,8 @@ With React Testing Library the idea is the same; wrap with a custom `render`:
 
 ```jsx
 import { render } from "@testing-library/react";
-import { createTestIntl } from "typedintl";
-import { IntlProvider } from "typedintl/providers/react";
+import { createTestIntl } from "@typedintl/core";
+import { IntlProvider } from "@typedintl/core/providers/react";
 import { en } from "../src/i18n/catalogs";
 
 export function renderWithIntl(ui, { locale = "en" } = {}) {
@@ -197,9 +197,9 @@ Pass a fixed `now` so relative times do not depend on the clock:
 
 ```tsx
 import { renderToStaticMarkup } from "react-dom/server";
-import { createTestIntl } from "typedintl";
-import { createIntlFormatters } from "typedintl/intl";
-import { IntlProvider, useNow } from "typedintl/providers/react";
+import { createTestIntl } from "@typedintl/core";
+import { createIntlFormatters } from "@typedintl/core/intl";
+import { IntlProvider, useNow } from "@typedintl/core/providers/react";
 import { expect, it } from "vitest";
 
 function Age({ since }: { since: Date }) {
@@ -227,7 +227,7 @@ it("is deterministic", () => {
 Locale detection takes a standard `Request`, so no HTTP server is needed:
 
 ```ts
-import { detectLocaleDetails } from "typedintl/server";
+import { detectLocaleDetails } from "@typedintl/core/server";
 import { expect, it } from "vitest";
 
 const config = { locales: ["en", "fr"], defaultLocale: "en" } as const;
@@ -268,7 +268,7 @@ For code that reads the request locale with `getRequestLocale()`, run it inside 
 Because the guarantees are in the types, test them with `expectTypeOf` or `@ts-expect-error`. Vitest runs `*.test-d.ts` files with `vitest --typecheck`:
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 import { describe, expectTypeOf, it } from "vitest";
 
 const en = { greeting: "Hello {name}" } as const;

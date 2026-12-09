@@ -5,7 +5,7 @@ The code below is copied from [`examples/node-hono`](https://github.com/Kentakoo
 ## Prerequisites
 
 - Node 22.12 or newer (the example uses Node's built-in TypeScript support, 22.18+ or 24), Hono 4, Zod 4.
-- `pnpm add typedintl hono @hono/node-server zod` and `pnpm add -D @typedintl/cli`.
+- `pnpm add @typedintl/core hono @hono/node-server zod` and `pnpm add -D @typedintl/cli`.
 
 ## File layout
 
@@ -28,7 +28,7 @@ The error contract (`apiErrors`) lives in a package shared with the frontend, [`
 
 ```ts
 // typedintl.config.ts
-import { defineConfig } from "typedintl/config";
+import { defineConfig } from "@typedintl/core/config";
 
 // Read by the app (`defineI18n({ config })`) and by the CLI (`typedintl check`).
 export default defineConfig({
@@ -44,7 +44,7 @@ export default defineConfig({
 ```ts
 // src/locales/en/errors.ts
 import { apiErrors } from "@typedintl-examples/api-contract";
-import { errorMessages } from "typedintl/errors";
+import { errorMessages } from "@typedintl/core/errors";
 
 // Every API error code of the contract, plus the generic copy, checked against the registry where
 // it is written: a missing code, an undeclared {param} or a wrong placeholder type is a compile
@@ -127,9 +127,9 @@ The `errors` section lists every code of the contract with its message (and an o
 ```ts
 // src/i18n.ts
 import { apiErrors } from "@typedintl-examples/api-contract";
-import { defineI18n } from "typedintl";
-import { bindErrors, createProblems } from "typedintl/errors";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { defineI18n } from "@typedintl/core";
+import { bindErrors, createProblems } from "@typedintl/core/errors";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 import config from "../typedintl.config.ts";
 import * as de from "./locales/de/index.ts";
 import * as en from "./locales/en/index.ts";
@@ -162,7 +162,7 @@ import {
   i18nMiddleware,
   problemHandler,
   type I18nEnv,
-} from "typedintl/server/hono";
+} from "@typedintl/core/server/hono";
 import * as z from "zod";
 import { renderWelcomeEmail } from "./emails.ts";
 import { i18n, problems } from "./i18n.ts";
@@ -242,7 +242,7 @@ app.get("/emails/welcome", (c) => {
 - merges `Vary: Accept-Language, Cookie` and sets `Content-Language`;
 - sets `Set-Cookie` only when the visitor chose a language explicitly.
 
-`createLocaleMiddleware` from `typedintl/server` does the same for any Web-standard runtime (`(request, next) => Promise<Response>`).
+`createLocaleMiddleware` from `@typedintl/core/server` does the same for any Web-standard runtime (`(request, next) => Promise<Response>`).
 
 ## 4. Typed problems
 
@@ -476,7 +476,7 @@ Build a `Request` view of the incoming message for detection and keep the rest i
 
 ```ts
 // src/express-locale.ts
-import { detectLocale, runWithLocale } from "typedintl/server";
+import { detectLocale, runWithLocale } from "@typedintl/core/server";
 import { i18n } from "./i18n.ts";
 
 // The parts of Express's request and response that this middleware uses.

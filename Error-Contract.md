@@ -6,7 +6,7 @@ This guide covers authoring the registry, using it on the server and in the brow
 
 ```ts
 // contract/errors.ts
-import { defineErrors, p, validationCodes } from "typedintl/errors";
+import { defineErrors, p, validationCodes } from "@typedintl/core/errors";
 
 export const apiErrors = defineErrors({
   name: "example-api",
@@ -87,8 +87,8 @@ On the server, `datetime` takes a `Date` or a `DateTimeString`, `date` takes a `
 
 ```ts
 // locales/en/errors.ts
-import { errorMessages } from "typedintl/errors";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { errorMessages } from "@typedintl/core/errors";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 import { apiErrors } from "../../contract/errors";
 
 export const errors = errorMessages(
@@ -167,7 +167,7 @@ Property '"[typedintl] errors.request.not_found.message is missing (code request
 Property '"[typedintl] errors.credits.gone.message is not in the contract (a stale or misspelled code, part or enum value)"' is missing …
 ```
 
-Pass the syntax adapter (`icuSyntax`), or a syntax id whose module the program imports (`"icu"` after `import "typedintl/syntax/icu"`). The id of a syntax that is not loaded is a type error, because its placeholders could not be checked.
+Pass the syntax adapter (`icuSyntax`), or a syntax id whose module the program imports (`"icu"` after `import "@typedintl/core/syntax/icu"`). The id of a syntax that is not loaded is a type error, because its placeholders could not be checked.
 
 Write every locale's errors catalog with `errorMessages`, not as `LocaleShape<typeof en>`. `LocaleShape` only checks that the keys match. It accepts `{emial}` and keeps stale codes. `createErrorClient` and `defineI18n({ errors })` check the default catalog again. `typedintl check` checks every locale, JSON catalogs included.
 
@@ -175,7 +175,7 @@ Write every locale's errors catalog with `errorMessages`, not as `LocaleShape<ty
 
 ```ts
 // server/problems.ts
-import { createProblems } from "typedintl/errors";
+import { createProblems } from "@typedintl/core/errors";
 import { z } from "zod";
 import { apiErrors } from "../contract/errors";
 
@@ -274,10 +274,10 @@ With Hono, register the handler once. `problemHandler` reads the request locale 
 ```ts
 // server/app.ts
 import { Hono } from "hono";
-import { defineI18n } from "typedintl";
-import { bindErrors, createProblems } from "typedintl/errors";
-import { i18nMiddleware, problemHandler } from "typedintl/server/hono";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { defineI18n } from "@typedintl/core";
+import { bindErrors, createProblems } from "@typedintl/core/errors";
+import { i18nMiddleware, problemHandler } from "@typedintl/core/server/hono";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 import { apiErrors } from "../contract/errors";
 import { errors } from "../locales/en/errors";
 
@@ -301,9 +301,9 @@ app.onError(problemHandler(localized));
 
 ```ts
 // client/errors.ts
-import { createIntl } from "typedintl";
-import { createErrorClient } from "typedintl/errors";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { createIntl } from "@typedintl/core";
+import { createErrorClient } from "@typedintl/core/errors";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 import { apiErrors } from "../contract/errors";
 import { errors as enErrors } from "../locales/en/errors";
 
@@ -362,9 +362,9 @@ The restored error holds that document as untrusted data. `errorClient.from(erro
 
 ```ts
 // client/i18n.ts
-import { bindErrors } from "typedintl/errors";
-import { defineI18n } from "typedintl/providers/react";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { bindErrors } from "@typedintl/core/errors";
+import { defineI18n } from "@typedintl/core/providers/react";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 import { apiErrors } from "../contract/errors";
 import { errors } from "../locales/en/errors";
 
@@ -383,7 +383,7 @@ export const { IntlProvider, useErrorClient } = i18n;
 ```tsx
 // client/CheckoutError.tsx
 import { useMemo } from "react";
-import type { Problem } from "typedintl/errors";
+import type { Problem } from "@typedintl/core/errors";
 import type { apiErrors } from "../contract/errors";
 import { useErrorClient } from "./i18n";
 
@@ -419,7 +419,7 @@ import {
   formatFieldError,
   tiError,
   type RHFSetErrorFn,
-} from "typedintl/forms";
+} from "@typedintl/core/forms";
 import { z } from "zod";
 import { apiErrors } from "../contract/errors";
 import { errorClient } from "./errors";
@@ -461,7 +461,7 @@ export const renderFieldError = (
 ## Sharing the contract
 
 - **Monorepo or package**: export the registry module (`contract/errors.ts`) and import it on both sides.
-- **JSON for other repos and languages**: `typedintl gen errors --lang json --registry contract/errors.ts --out errors.registry.json` writes the canonical projection (sorted keys and sets in code-unit order, defaults filled in, transport codes included) against the JSON Schema `typedintl/errors-registry@1` shipped in `typedintl/schema/errors-registry-1.json`. Add `--public` to strip descriptions, owners, extensions, codes marked `"visibility": "internal"` (and the domains and enums only they use), deprecation and retirement reasons, and `replacedBy` links to internal codes, for example to serve `/.well-known/errors.registry.json`. `toRegistryJson()` does the same at runtime.
+- **JSON for other repos and languages**: `typedintl gen errors --lang json --registry contract/errors.ts --out errors.registry.json` writes the canonical projection (sorted keys and sets in code-unit order, defaults filled in, transport codes included) against the JSON Schema `typedintl/errors-registry@1` shipped in `@typedintl/core/schema/errors-registry-1.json`. Add `--public` to strip descriptions, owners, extensions, codes marked `"visibility": "internal"` (and the domains and enums only they use), deprecation and retirement reasons, and `replacedBy` links to internal codes, for example to serve `/.well-known/errors.registry.json`. `toRegistryJson()` does the same at runtime.
 - **JSON-first projects** (another language owns the registry): TypeScript cannot import JSON with literal types, so generate a data module:
 
 ```sh
@@ -563,7 +563,7 @@ typedintl contract pull --from-format mirai-v3 \
 
 ```ts
 // typedintl.config.ts
-import { defineConfig } from "typedintl/config";
+import { defineConfig } from "@typedintl/core/config";
 
 export default defineConfig({
   locales: ["en", "de"],

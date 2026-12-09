@@ -14,8 +14,8 @@ import {
   type AssertLocales,
   type LocaleOf,
   type LocaleShape,
-} from "typedintl";
-import { defineConfig } from "typedintl/config";
+} from "@typedintl/core";
+import { defineConfig } from "@typedintl/core/config";
 ```
 
 | Export                                     | Kind                      | Purpose                                                             |
@@ -34,10 +34,10 @@ import { defineConfig } from "typedintl/config";
 
 ## `defineI18n(options)`
 
-Creates the app's i18n object from the default-locale catalog and a config. Keys and params are typed from `messages`, locales from the config, so no `Register` is needed. `typedintl/providers/react` exports the same function with [bound hooks](React-Reference#definei18noptions).
+Creates the app's i18n object from the default-locale catalog and a config. Keys and params are typed from `messages`, locales from the config, so no `Register` is needed. `@typedintl/core/providers/react` exports the same function with [bound hooks](React-Reference#definei18noptions).
 
 ```ts
-import { defineI18n, type LocaleOf } from "typedintl";
+import { defineI18n, type LocaleOf } from "@typedintl/core";
 import * as de from "./locales/de/index.ts";
 import * as en from "./locales/en/index.ts";
 import config from "./typedintl.config.ts";
@@ -51,7 +51,7 @@ export type Locale = LocaleOf<typeof i18n>; // "en" | "de"
 | `config`                                             | none                          | The object from `typedintl.config.ts`: `locales`, `defaultLocale`, `syntax`, `catalogs`, `lazy`.                                                                                                                         |
 | `locales`, `defaultLocale`                           | `["en", ...load keys]`, first | Inline alternatives when there is no `config`.                                                                                                                                                                           |
 | `syntax`                                             | `"simple"`                    | A `SyntaxAdapter`: `icuSyntax`, `createICURuntimeSyntax({ compiled })` or `i18nextSyntax()`. Only the simple syntax is built in. Required (with a matching id) when `config.syntax` is `"icu"` or `"i18next"`.           |
-| `errors`                                             | none                          | `bindErrors(registry, options?)` from `typedintl/errors`: checks `messages.errors` (or the section named by its `namespace`) against the registry, with the instance's syntax, and adds `errors` (below).                |
+| `errors`                                             | none                          | `bindErrors(registry, options?)` from `@typedintl/core/errors`: checks `messages.errors` (or the section named by its `namespace`) against the registry, with the instance's syntax, and adds `errors` (below).                |
 | `messages`                                           | required                      | The default-locale catalog (`as const`, or a module namespace). It types every `t()`.                                                                                                                                    |
 | `load`                                               | none                          | Other locales: `glob(import.meta.glob(...))`, a map `{ de }` (eager) or `{ de: () => import(...) }` (lazy), or `(locale, namespace?) => catalog`. Eager map catalogs are checked against `LocaleShape<typeof messages>`. |
 | `persist`                                            | `"localStorage"`              | Where `ready()` stores the locale in the browser: `"localStorage"`, `"cookie"`, `false`, or `{ storage, key = "locale", maxAge }`.                                                                                       |
@@ -74,12 +74,12 @@ The returned object:
 
 A key of a `load` map that is not in `config.locales` is ignored, with a warning in development.
 
-`defineI18n` only bundles the simple syntax (`{name}` placeholders and `<tag>` rich text), so the ICU parser never reaches a bundle that does not import it. Opt into ICU with `syntax: icuSyntax` from `typedintl/syntax/icu`, or `createICURuntimeSyntax({ compiled })` from `typedintl/syntax/icu/runtime` to ship precompiled messages without the parser. When the config names `syntax: "icu"` or `"i18next"` (what the CLI checks), leaving out the adapter is a compile error naming the import, and throws in development.
+`defineI18n` only bundles the simple syntax (`{name}` placeholders and `<tag>` rich text), so the ICU parser never reaches a bundle that does not import it. Opt into ICU with `syntax: icuSyntax` from `@typedintl/core/syntax/icu`, or `createICURuntimeSyntax({ compiled })` from `@typedintl/core/syntax/icu/runtime` to ship precompiled messages without the parser. When the config names `syntax: "icu"` or `"i18next"` (what the CLI checks), leaving out the adapter is a compile error naming the import, and throws in development.
 
 ```ts
-import { defineI18n } from "typedintl";
-import { bindErrors } from "typedintl/errors";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { defineI18n } from "@typedintl/core";
+import { bindErrors } from "@typedintl/core/errors";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 import { apiErrors } from "./contract/errors.ts";
 import { errors } from "./locales/en/errors.ts";
 
@@ -110,7 +110,7 @@ Wraps an `import.meta.glob(...)` result (lazy or `{ eager: true }`) for the `loa
 
 ## `typedintl.config`
 
-`defineConfig(config)` from `typedintl/config` returns `config` unchanged, keeping the literal locale types, and throws when `defaultLocale` is not one of `locales`. `syntax` defaults to `"simple"`; with `"icu"` or `"i18next"`, also pass the adapter to `defineI18n` (see above). Besides `locales`, `defaultLocale`, `syntax`, `catalogs` and `lazy`, it accepts `errors` (`{ registry, namespace = "errors" }`; `defineI18n` requires `bindErrors(registry, { namespace })` to name the same section, as a compile error and a development-time throw) and every [CLI option](CLI-Reference#configuration). Use erasable TypeScript only: the CLI imports it with Node's type stripping.
+`defineConfig(config)` from `@typedintl/core/config` returns `config` unchanged, keeping the literal locale types, and throws when `defaultLocale` is not one of `locales`. `syntax` defaults to `"simple"`; with `"icu"` or `"i18next"`, also pass the adapter to `defineI18n` (see above). Besides `locales`, `defaultLocale`, `syntax`, `catalogs` and `lazy`, it accepts `errors` (`{ registry, namespace = "errors" }`; `defineI18n` requires `bindErrors(registry, { namespace })` to name the same section, as a compile error and a development-time throw) and every [CLI option](CLI-Reference#configuration). Use erasable TypeScript only: the CLI imports it with Node's type stripping.
 
 ## `AssertLocales` and `LocaleParity`
 
@@ -136,7 +136,7 @@ The catalog of `defaultLocale` types `t()`. Every instance owns its state (local
 | `locales`        | `Record<string, object \| undefined>`               | required        | Every supported locale. Use `undefined` for a catalog that `load` fetches on demand. A locale missing from this map is rejected by `setLocale`.                                                                                                                                                                           |
 | `locale`         | key of `locales`                                    | `defaultLocale` | Initial active locale when it should differ from `defaultLocale` (one instance per request locale). Missing keys still fall back to `defaultLocale`. Ignored if unknown.                                                                                                                                                  |
 | `fallbackLocale` | key of `locales`                                    | none            | Locale tried after the active locale and its BCP 47 parents, before `defaultLocale`.                                                                                                                                                                                                                                      |
-| `syntax`         | `SyntaxAdapter`                                     | `simpleSyntax`  | Message syntax: [`icuSyntax`](Syntax-Reference#typedintlsyntaxicu), [`i18nextSyntax`](Syntax-Reference#typedintlsyntaxi18next) or your own.                                                                                                                                                                               |
+| `syntax`         | `SyntaxAdapter`                                     | `simpleSyntax`  | Message syntax: [`icuSyntax`](Syntax-Reference#typedintlcoresyntaxicu), [`i18nextSyntax`](Syntax-Reference#typedintlcoresyntaxi18next) or your own.                                                                                                                                                                               |
 | `load`           | `(locale, namespace?) => object \| Promise<object>` | none            | Fetches locale catalogs and namespaces on demand. May return an ES module namespace (its `default` export is used).                                                                                                                                                                                                       |
 | `onMissing`      | `(event: MissingTranslationEvent) => void`          | none            | Called for every fallback, miss and format error. It must not throw if `t()` must never throw.                                                                                                                                                                                                                            |
 | `missing`        | `"key" \| "empty" \| (event) => string`             | `"key"`         | What `t()` and `t.match()` return when no locale can produce the message. `t.list()` returns `[]` and `t.map()` returns `{}` regardless.                                                                                                                                                                                  |
@@ -151,11 +151,11 @@ The catalog of `defaultLocale` types `t()`. Every instance owns its state (local
 | `locale`         | `string`                                          | Active locale when the lookup happened.                                                                                |
 | `key`            | `string`                                          | Full dotted key, including any `t.scope()` prefix.                                                                     |
 | `fallbackLocale` | `string \| undefined`                             | The locale that supplied the message instead (a fallback hit).                                                         |
-| `reason`         | `"format-error" \| "missing-params" \| undefined` | `"format-error"`: the syntax adapter threw. `"missing-params"`: raised by `typedintl/errors`. Absent for plain misses. |
+| `reason`         | `"format-error" \| "missing-params" \| undefined` | `"format-error"`: the syntax adapter threw. `"missing-params"`: raised by `@typedintl/core/errors`. Absent for plain misses. |
 | `error`          | `unknown`                                         | The error the adapter threw (with `reason: "format-error"`).                                                           |
 
 ```ts
-import { createIntl, type LocaleShape } from "typedintl";
+import { createIntl, type LocaleShape } from "@typedintl/core";
 
 const en = { greeting: "Hello {name}", nav: { home: "Home" } } as const;
 const fr: LocaleShape<typeof en> = {
@@ -206,7 +206,7 @@ What `createIntl` returns. All members are bound arrow functions or properties, 
 When the message has tags (`<b>...</b>`), each tag name is a required renderer param. If every renderer returns a string the result is a string; otherwise it is a list of parts (and a `ReactNode` through the React providers). See [Message syntax](Message-Syntax#rich-text).
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = {
   greeting: "Hello {name}",
@@ -263,7 +263,7 @@ function msg<TCatalog extends object, TSyntaxId extends string = "simple">(
 Create `{ $typedintl: 1, key, params? }`: a plain object you can store, send over the wire or put in a route's `loader` result, and translate later with `t(descriptor)`. Params are checked when the descriptor is passed to `t()`. The selector form checks them immediately against an explicit catalog type (pass the syntax id for non-simple syntaxes: `msg<typeof en, "icu">(...)`).
 
 ```ts
-import { createIntl, msg } from "typedintl";
+import { createIntl, msg } from "@typedintl/core";
 
 const en = { welcome: "Welcome, {name}", title: "Home" } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -284,7 +284,7 @@ function composeCatalogs<const TCatalogs extends readonly object[]>(
 Deep-merge catalogs left to right: later wins, arrays are replaced, inputs are not mutated and the unsafe keys `__proto__`, `constructor` and `prototype` are dropped. The result keeps a precise merged type, so feature modules can each own a slice of the catalog.
 
 ```ts
-import { composeCatalogs, createIntl } from "typedintl";
+import { composeCatalogs, createIntl } from "@typedintl/core";
 
 const common = { app: { name: "Shop" } } as const;
 const checkout = { checkout: { title: "Checkout" } } as const;

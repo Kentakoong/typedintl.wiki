@@ -9,7 +9,7 @@ import {
   useNow,
   T,
   createReactIntl,
-} from "typedintl/providers/react";
+} from "@typedintl/core/providers/react";
 ```
 
 The unbound exports are typed through [`Register`](Core-Reference#types): register your instance once and every hook and `T` is typed with your catalog. `createReactIntl(intl)` is the alternative that binds the same exports to one instance without module augmentation.
@@ -53,8 +53,8 @@ Returns the typed `t` for the nearest provider. Pass a `namespace` to scope keys
 `ReactTranslationFn` is `TranslationFn` with rich-text results rendered as `ReactNode`, so a tag renderer can return JSX.
 
 ```tsx
-import { createIntl } from "typedintl";
-import { createReactIntl } from "typedintl/providers/react";
+import { createIntl } from "@typedintl/core";
+import { createReactIntl } from "@typedintl/core/providers/react";
 
 const en = {
   cart: { title: "Your cart", terms: "I accept the <link>terms</link>" },
@@ -121,8 +121,8 @@ function T(
 Render a message as a component. Use `id` for a catalog key or `msg` for a [descriptor](Core-Reference#msg) (which carries its own params; `params` overrides them). `params` is required exactly when the message has required params, and rich-text renderers go in `params`.
 
 ```tsx
-import { createIntl } from "typedintl";
-import { IntlProvider, T } from "typedintl/providers/react";
+import { createIntl } from "@typedintl/core";
+import { IntlProvider, T } from "@typedintl/core/providers/react";
 
 const en = { greeting: "Hello {name}" } as const;
 const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -140,7 +140,7 @@ The [core `defineI18n`](Core-Reference#definei18noptions) plus `IntlProvider`, `
 
 ```tsx
 // i18n.ts
-import { defineI18n } from "typedintl/providers/react";
+import { defineI18n } from "@typedintl/core/providers/react";
 
 export const i18n = defineI18n({
   messages: { hello: "Hello, {name}!" },
@@ -171,8 +171,8 @@ With `errors: bindErrors(registry)` (see the [error contract](Error-Contract#wit
 
 ```tsx
 // errors-i18n.ts
-import { bindErrors, defineErrors, errorMessages } from "typedintl/errors";
-import { defineI18n } from "typedintl/providers/react";
+import { bindErrors, defineErrors, errorMessages } from "@typedintl/core/errors";
+import { defineI18n } from "@typedintl/core/providers/react";
 
 const apiErrors = defineErrors({
   name: "shop-api",
@@ -211,7 +211,7 @@ export function ProblemBanner({ body }: { readonly body: unknown }) {
 
 ## TanStack Start
 
-`typedintl/providers/tanstack-start` exports two middlewares for `createStart`:
+`@typedintl/core/providers/tanstack-start` exports two middlewares for `createStart`:
 
 - `localeMiddleware(i18n, options?)`, a request middleware. It detects the locale (for a server function call, the locale the page sent in the `x-typedintl-locale` header; otherwise the first path segment, then the `locale` cookie, then `Accept-Language`, then the default), loads its catalog, runs the request inside `runWithLocale` (so `getRequestLocale()` works in loaders and server functions) and adds `Vary` for the headers detection read (`Accept-Language`, `Cookie`, and `x-typedintl-locale` on server function calls). A locale from the path adds no `Vary`.
 - `localeFunctionMiddleware(i18n)`, a function middleware. Server functions called from the browser send the locale the page shows in the `x-typedintl-locale` header (`LOCALE_HEADER`), so they run in that locale instead of one detected from the cookie or `Accept-Language`. Calls made during server rendering already run in the page request's locale and send nothing. `localeMiddleware` accepts the header only on server function requests and only when it is exactly one of the configured locales.
@@ -222,7 +222,7 @@ import { createStart } from "@tanstack/react-start";
 import {
   localeFunctionMiddleware,
   localeMiddleware,
-} from "typedintl/providers/tanstack-start";
+} from "@typedintl/core/providers/tanstack-start";
 import { i18n } from "./i18n";
 
 export const startInstance = createStart(() => ({
@@ -249,8 +249,8 @@ function createReactIntl<TCatalog, TLocale, TSyntaxId>(
 Returns `{ IntlProvider, useTranslations, useLocale, T, useOnLocaleChange, useNow }` typed against `intl`, with `IntlProvider` already bound (no `intl` prop). Use it when you do not want to register the instance globally.
 
 ```tsx
-import { createIntl } from "typedintl";
-import { createReactIntl } from "typedintl/providers/react";
+import { createIntl } from "@typedintl/core";
+import { createReactIntl } from "@typedintl/core/providers/react";
 
 const en = { title: "Hello" } as const;
 export const intl = createIntl({ defaultLocale: "en", locales: { en } });
@@ -264,6 +264,6 @@ export const { IntlProvider, useTranslations, useLocale, T } =
 
 ## Related
 
-- [`typedintl/providers/next`](Next.js-Reference): the same exports plus server APIs for the App Router
+- [`@typedintl/core/providers/next`](Next.js-Reference): the same exports plus server APIs for the App Router
 - [Testing components](Testing#testing-react-components)
 - [Formatting](Formatting): `useNow` with relative times

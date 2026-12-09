@@ -5,7 +5,7 @@ The code below is copied from [`examples/tanstack-start`](https://github.com/Ken
 ## Prerequisites
 
 - `@tanstack/react-start`, `@tanstack/react-router`, React 19, Vite, TypeScript 5.4 or newer.
-- `pnpm add typedintl` and `pnpm add -D @typedintl/cli`.
+- `pnpm add @typedintl/core` and `pnpm add -D @typedintl/cli`.
 
 ## File layout
 
@@ -34,7 +34,7 @@ src/
 
 ```ts
 // typedintl.config.ts
-import { defineConfig } from "typedintl/config";
+import { defineConfig } from "@typedintl/core/config";
 
 // Read by the app (`defineI18n({ config })`) and by the CLI (`typedintl check`).
 export default defineConfig({
@@ -49,8 +49,8 @@ export default defineConfig({
 
 ```ts
 // src/i18n/index.ts
-import { defineI18n, glob, type LocaleOf } from "typedintl/providers/react";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { defineI18n, glob, type LocaleOf } from "@typedintl/core/providers/react";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 import config from "../../typedintl.config";
 import * as en from "./locales/en";
 
@@ -91,7 +91,7 @@ import { createStart } from "@tanstack/react-start";
 import {
   localeFunctionMiddleware,
   localeMiddleware,
-} from "typedintl/providers/tanstack-start";
+} from "@typedintl/core/providers/tanstack-start";
 import { i18n } from "./i18n";
 
 // `localeMiddleware` runs for every server request: it detects the locale (path, `locale` cookie,
@@ -113,7 +113,7 @@ A server function exposes the detected locale to routes:
 ```ts
 // src/server-fns.ts
 import { createServerFn } from "@tanstack/react-start";
-import { getRequestLocale } from "typedintl/server";
+import { getRequestLocale } from "@typedintl/core/server";
 import { i18n } from "./i18n";
 
 /** The locale `localeMiddleware` detected for the current request. */
@@ -307,7 +307,7 @@ export function LocaleSwitcher() {
 
 ```ts
 // src/i18n/seo.ts
-import { defineLocalizedRoutes, getSeoMetadata } from "typedintl/seo";
+import { defineLocalizedRoutes, getSeoMetadata } from "@typedintl/core/seo";
 import { i18n, type Locale } from "./index";
 
 export const SITE_ORIGIN = "http://localhost:3000";
@@ -355,7 +355,7 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { getLocaleInfo } from "typedintl/seo";
+import { getLocaleInfo } from "@typedintl/core/seo";
 import { i18n } from "../i18n";
 
 export const Route = createRootRoute({

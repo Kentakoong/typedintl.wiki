@@ -3,7 +3,7 @@ This page starts with a complete React app in a dozen lines, then grows it one s
 ## Install
 
 ```bash
-pnpm add typedintl
+pnpm add @typedintl/core
 ```
 
 typedintl is ESM only and needs Node.js 22.12 or newer (22.18 or newer to load a `typedintl.config.ts` in the CLI), TypeScript 5.4 or newer (the types use `NoInfer`; CI checks 5.4 and 7.0) and a `lib` of `es2022` or newer. React 18/19, Next.js 14 to 16 and Zod 4 are optional peers.
@@ -12,7 +12,7 @@ typedintl is ESM only and needs Node.js 22.12 or newer (22.18 or newer to load a
 
 ```tsx
 // i18n.ts
-import { defineI18n } from "typedintl/providers/react";
+import { defineI18n } from "@typedintl/core/providers/react";
 export const { IntlProvider, useTranslations, useLocale } = defineI18n({
   messages: { hello: "Hello, {name}!" }, // default locale "en", built-in simple syntax
   load: { de: { hello: "Hallo, {name}!" } },
@@ -43,8 +43,8 @@ That is the whole setup. `defineI18n` returns hooks that are already bound to yo
 Pass the ICU adapter as `syntax` (the parser is only bundled when you do):
 
 ```ts
-import { defineI18n } from "typedintl";
-import { icuSyntax } from "typedintl/syntax/icu";
+import { defineI18n } from "@typedintl/core";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
 
 export const i18n = defineI18n({
   messages: { inbox: "{count, plural, one {# message} other {# messages}}" },
@@ -53,7 +53,7 @@ export const i18n = defineI18n({
 i18n.intl.t("inbox", { count: 2 }); // "2 messages"
 ```
 
-To skip the parser in production too, precompile the catalogs with `typedintl compile` and pass `syntax: createICURuntimeSyntax({ compiled })` from `typedintl/syntax/icu/runtime` (see [Message syntax](Message-Syntax)). When the config says `syntax: "icu"` (or `"i18next"`), the `syntax` option is required: leaving it out is a compile error that names the import, and a runtime error in development.
+To skip the parser in production too, precompile the catalogs with `typedintl compile` and pass `syntax: createICURuntimeSyntax({ compiled })` from `@typedintl/core/syntax/icu/runtime` (see [Message syntax](Message-Syntax)). When the config says `syntax: "icu"` (or `"i18next"`), the `syntax` option is required: leaving it out is a compile error that names the import, and a runtime error in development.
 
 ICU is named in two places, each for its own reader, and the types keep them in sync:
 
@@ -70,7 +70,7 @@ Once the app has more than a couple of locales, move them into `typedintl.config
 
 ```ts
 // typedintl.config.ts
-import { defineConfig } from "typedintl/config";
+import { defineConfig } from "@typedintl/core/config";
 
 export default defineConfig({
   locales: ["en", "de", "fr"], // the first is the default (or set defaultLocale)
@@ -81,7 +81,7 @@ export default defineConfig({
 
 ```ts
 // src/i18n/index.ts
-import { defineI18n, glob, type LocaleOf } from "typedintl/providers/react";
+import { defineI18n, glob, type LocaleOf } from "@typedintl/core/providers/react";
 import config from "../../typedintl.config";
 import * as en from "./locales/en"; // the default locale: a barrel of its namespaces
 
@@ -109,7 +109,7 @@ The config must use erasable TypeScript only (no `enum` or `namespace`), because
 
 ```ts
 // src/i18n/parity.ts
-import type { AssertLocales } from "typedintl";
+import type { AssertLocales } from "@typedintl/core";
 import type * as en from "./locales/en";
 
 type _ = AssertLocales<
@@ -149,7 +149,7 @@ On a server, one instance is shared by every request. `forLocale(locale)` return
 
 ```ts
 // src/i18n/server.ts
-import { defineI18n } from "typedintl";
+import { defineI18n } from "@typedintl/core";
 import config from "../../typedintl.config.ts";
 import * as de from "./locales/de/index.ts";
 import * as en from "./locales/en/index.ts";
@@ -166,7 +166,7 @@ export function greeting(requested: string): string {
 }
 ```
 
-Presets wire this into frameworks: `i18nMiddleware(i18n)` for [Hono](Server-Reference#typedintlserverhono), `createProxy(i18n, { routes })` for the [Next.js proxy](Next.js-Reference#createproxyi18n-options), and `localeMiddleware(i18n)` for [TanStack Start](React-Reference#tanstack-start). `defineI18n` from `"typedintl"` is the same function without the React hooks.
+Presets wire this into frameworks: `i18nMiddleware(i18n)` for [Hono](Server-Reference#typedintlcoreserverhono), `createProxy(i18n, { routes })` for the [Next.js proxy](Next.js-Reference#createproxyi18n-options), and `localeMiddleware(i18n)` for [TanStack Start](React-Reference#tanstack-start). `defineI18n` from `"@typedintl/core"` is the same function without the React hooks.
 
 ## The lower-level API
 
@@ -177,7 +177,7 @@ Presets wire this into frameworks: `i18nMiddleware(i18n)` for [Hono](Server-Refe
 `createIntl` returns an isolated instance. There is no global state, so you can create one per test, per request or per tenant.
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = {
   greeting: "Hello {name}",
@@ -222,7 +222,7 @@ typedintl infers keys and parameters from the type of your catalog objects. Two 
 Without `as const`, TypeScript widens every message to `string` and the parameters are no longer known. Keys are still checked, but parameters are not: a missing or misspelled parameter compiles.
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const loose = { greeting: "Hello {name}" }; // widened to { greeting: string }
 const looseIntl = createIntl({ defaultLocale: "en", locales: { en: loose } });
@@ -243,7 +243,7 @@ If your catalogs live in JSON files, JSON imports are widened to `string` by Typ
 The default locale defines the shape. Annotate the other locales with `LocaleShape<typeof en>` so the compiler reports missing or extra keys instead of silently falling back at runtime.
 
 ```ts
-import type { LocaleShape } from "typedintl";
+import type { LocaleShape } from "@typedintl/core";
 
 const en = {
   greeting: "Hello {name}",
@@ -272,7 +272,7 @@ export const de: LocaleShape<typeof en> = {
 `t` accepts a dotted string key, a selector, or a descriptor made with `msg`.
 
 ```ts
-import { createIntl, msg } from "typedintl";
+import { createIntl, msg } from "@typedintl/core";
 
 const en = {
   home: { title: "Welcome, {name}" },
@@ -332,7 +332,7 @@ A param the message does not use is rejected with a readable error: `intl.t("hom
 ### Reporting missing translations
 
 ```ts
-import { createIntl } from "typedintl";
+import { createIntl } from "@typedintl/core";
 
 const en = { greeting: "Hello" } as const;
 
@@ -360,7 +360,7 @@ intl.t("greeting"); // "Hello", and onMissing runs with fallbackLocale "en"
 `createTestIntl` builds an instance with sensible defaults (`{ en: {} }` when you pass nothing) and records every missing-translation event in `intl.missing`.
 
 ```ts
-import { createTestIntl } from "typedintl";
+import { createTestIntl } from "@typedintl/core";
 
 const intl = createTestIntl({ locales: { en: { hi: "Hi {name}" } as const } });
 
