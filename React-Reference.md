@@ -258,6 +258,27 @@ export const { IntlProvider, useTranslations, useLocale, T } =
   createReactIntl(intl);
 ```
 
+## `createReactI18n(i18n)`
+
+```typescript
+function createReactI18n<TCatalog, TLocale, TDefault, TSyntaxId, TRegistry>(
+  i18n: I18n<TCatalog, TLocale, TDefault, TSyntaxId, TRegistry>,
+): ReactI18n<TCatalog, TLocale, TDefault, TSyntaxId, TRegistry>;
+```
+
+Adds the bound React API to an instance from `defineI18n` of `@typedintl/core` or of `@typedintl/core/syntax/icu`: `IntlProvider`, `useTranslations`, `useLocale`, `useOnLocaleChange`, `T` and `useNow`, plus [`useErrorClient`](#useerrorclient) when the instance has an `errors` binding. `defineI18n` from `@typedintl/core/providers/react` is `createReactI18n(defineI18n(options))`. Use it with the ICU entry, whose `defineI18n` defaults to `icuSyntax` and leaves the simple syntax out of the bundle:
+
+```tsx
+import { createReactI18n } from "@typedintl/core/providers/react";
+import { defineI18n } from "@typedintl/core/syntax/icu";
+
+const en = { hi: "Hi {name}" } as const;
+export const i18n = createReactI18n(defineI18n({ messages: en }));
+export const { IntlProvider, useTranslations, T } = i18n;
+```
+
+Keys and params are typed as with `defineI18n`, and `useErrorClient()` returns the typed error client. `defineI18n` from `@typedintl/core/syntax/icu` accepts only an adapter as `syntax`, and its `config.syntax` must be `"icu"` (or absent): a `"simple"` config is a type error, and a development-time error if types are bypassed.
+
 ## Also exported
 
 `IntlContext` (the React context, `IntlContextValue = { intl, now? }`; prefer the hooks), and the types `IntlProviderProps`, `ReactTranslationFn`, `ReactIntl`, `TProps` and `UseNowOptions`.

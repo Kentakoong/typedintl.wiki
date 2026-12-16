@@ -60,23 +60,23 @@ export default defineConfig({ plugins: [typedintl(), react()] });
 // src/i18n/index.ts
 import { apiErrors } from "@typedintl-examples/api-contract";
 import { bindErrors } from "@typedintl/core/errors";
-import { defineI18n, glob, type LocaleOf } from "@typedintl/core/providers/react";
-import { icuSyntax } from "@typedintl/core/syntax/icu";
+import { createReactI18n, glob, type LocaleOf } from "@typedintl/core/providers/react";
+// defineI18n from the ICU entry defaults to icuSyntax and leaves the simple syntax out of the bundle;
+// the Vite plugin swaps in the parser-free build and precompiles each catalog.
+import { defineI18n } from "@typedintl/core/syntax/icu";
 import config from "../../typedintl.config";
 import * as en from "./locales/en";
 
-export const i18n = defineI18n({
-  config,
-  messages: en, // the default locale types every t() and the error codes
-  // the other locales: one chunk per namespace
-  load: glob(import.meta.glob(["./locales/*/*.ts", "!./locales/en/**"])),
-  // the Vite plugin swaps in the parser-free build and precompiles each catalog
-  syntax: icuSyntax,
-  // a missing or wrong error message is a compile error here
-  errors: bindErrors(apiErrors),
-});
-export const { IntlProvider, useTranslations, useLocale, useErrorClient, T } =
-  i18n;
+// createReactI18n adds the bound hooks, as defineI18n from "@typedintl/core/providers/react" does.
+export const i18n = createReactI18n(
+  defineI18n({
+    config,
+    messages: en, // the default locale types every t() and the error codes
+    load: glob(import.meta.glob(["./locales/*/*.ts", "!./locales/en/**"])), // the other locales: one chunk per namespace
+    errors: bindErrors(apiErrors), // a missing or wrong error message is a compile error here
+  }),
+);
+export const { IntlProvider, useTranslations, useLocale, useErrorClient, T } = i18n;
 export type Locale = LocaleOf<typeof i18n>;
 ```
 
@@ -91,7 +91,8 @@ export { signup } from "./signup";
 
 - `config` carries the locales, the default and the lazy namespaces. The CLI reads the same file, so the app and `typedintl check` always agree.
 - `glob()` wraps `import.meta.glob`: each non-default catalog is its own chunk, and `checkout` (listed in `lazy`) loads on `i18n.intl.loadNamespace("checkout")`. Switching to a lazy locale (or loading a namespace) also loads the lazy locales of its fallback chain (BCP 47 parents such as `de` for `de-AT`, `fallbackLocale`, the default locale), so a missing key always falls back to text that is in memory. The `!./locales/en/**` pattern keeps the default locale, which the barrel already bundles, out of the glob; without it Vite warns that those dynamic imports are ineffective.
-- `syntax: icuSyntax` is the plain ICU adapter. `typedintl()` from `@typedintl/cli/vite` resolves `@typedintl/core/syntax/icu` to its parser-free build and appends each catalog's precompiled messages to that catalog module, so the German chunks carry their own IR and the parser is not in the bundle (`pnpm build` runs `scripts/assert-no-icu-parser.mjs` to prove it). Nothing is generated or committed; remove the plugin and the app still works, with the parser bundled. See [Precompiling ICU](Message-Syntax#precompiling-icu-messages).
+- `defineI18n` from `@typedintl/core/syntax/icu` is `defineI18n` with `icuSyntax` as its default syntax, so the built-in simple syntax is not bundled (about 0.6 KB gzip less than `defineI18n` from `@typedintl/core` with `syntax: icuSyntax`). It only accepts an adapter as `syntax`, and a `config.syntax` other than `"icu"` (`"simple"` included) is a type error. `createReactI18n(i18n)` binds `IntlProvider`, `useTranslations`, `useLocale`, `useOnLocaleChange`, `T` and `useNow` to its instance, plus `useErrorClient` with an `errors` binding: the same object `defineI18n` from `@typedintl/core/providers/react` returns. `createIntl` from the ICU entry likewise defaults to `icuSyntax`.
+- `typedintl()` from `@typedintl/cli/vite` resolves `@typedintl/core/syntax/icu` to its parser-free build and appends each catalog's precompiled messages to that catalog module, so the German chunks carry their own IR and the parser is not in the bundle (`pnpm build` runs `scripts/assert-no-icu-parser.mjs` to prove it). Nothing is generated or committed; remove the plugin and the app still works, with the parser bundled. See [Precompiling ICU](Message-Syntax#precompiling-icu-messages). The plugin also fails the build on a catalog key named `__proto__`, `constructor` or `prototype`, and marks the catalogs it could verify so loading them skips the runtime key scan: see [build-verified catalogs](Organizing-Translations#build-verified-catalogs).
 - `errors: bindErrors(apiErrors)` checks the `errors` section of the default catalog against the contract and adds `useErrorClient()`.
 
 **`package.json`** (scripts)

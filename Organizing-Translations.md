@@ -1,6 +1,6 @@
 This guide answers the questions every project asks once it has more than one screen: where do translation files live, how deep may keys nest, how do I split a big catalog, when do I load locales lazily, and how do translators fit in. The rules below are what typedintl's types and the `@typedintl/core` CLI both understand, so following them keeps `tsc` and `typedintl check` in agreement.
 
-Contents: [file layouts](#file-layouts), [JSON or TypeScript](#json-or-typescript-catalogs), [nesting depth](#nesting-and-key-depth), [key naming](#key-naming), [plurals and selects](#plurals-and-selects), [shared and feature namespaces](#shared-and-feature-namespaces), [composeCatalogs](#composing-catalogs), [locale parity](#keeping-locales-in-parity), [lazy loading](#lazy-loading-locales-and-namespaces), [dynamic keys](#dynamic-keys), [translators and TMS](#working-with-translators), [ICU precompilation](#precompiling-icu-for-production).
+Contents: [file layouts](#file-layouts), [JSON or TypeScript](#json-or-typescript-catalogs), [nesting depth](#nesting-and-key-depth), [key naming](#key-naming), [plurals and selects](#plurals-and-selects), [shared and feature namespaces](#shared-and-feature-namespaces), [composeCatalogs](#composing-catalogs), [locale parity](#keeping-locales-in-parity), [lazy loading](#lazy-loading-locales-and-namespaces), [dynamic keys](#dynamic-keys), [translators and TMS](#working-with-translators), [ICU precompilation](#precompiling-icu-for-production), [build-verified catalogs](#build-verified-catalogs).
 
 ## File layouts
 
@@ -196,7 +196,7 @@ Scoping also keeps large catalogs cheap to type-check, see [Troubleshooting](Tro
 - Name keys by **purpose and place**, not by the English text. `checkout.pay` survives a copy change; `checkout.payNow` becomes wrong when the button says "Continue".
 - Use one casing convention. `camelCase` or `snake_case` both work and neither needs quoting in `$.checkout.payNow` selectors. Avoid `-` in keys: selectors then need `$["pay-now"]`.
 - Do not put dots inside a key name. The dot is the path separator.
-- Do not name keys `__proto__`, `constructor` or `prototype`. `composeCatalogs` drops them.
+- Do not name keys `__proto__`, `constructor` or `prototype`, at any depth. The build plugins refuse them (see [build-verified catalogs](#build-verified-catalogs)), and catalogs loaded at runtime and `composeCatalogs` drop them.
 - Numeric keys are allowed and useful for HTTP-like lookups: `status: { 200: "OK", 404: "Not found" }` with `t.match("status", 404)`.
 - Reserved by convention: the helpers in [API errors](Integrating-with-API-Errors) read `errors.*` and `fields.*`, and the form helpers in [Forms](Integrating-with-Forms) read `validation.*`. Keep those names for those purposes.
 
@@ -495,3 +495,24 @@ Practical advice:
 The ICU parser is most of the size of `@typedintl/core/syntax/icu`. With Vite or Next.js, the build plugins (`typedintl()` from `@typedintl/cli/vite`, `withTypedintl()` from `@typedintl/cli/next`) precompile every catalog module, TypeScript or JSON, as it is bundled and drop the parser, with nothing generated on disk. Without them, because your catalogs are known at build time, parse them once with `typedintl compile` and ship only the 3.4 KB evaluator (`createICURuntimeSyntax` from `@typedintl/core/syntax/icu/runtime`). `t()` keeps the same types. Add `typedintl compile` before your build, and `typedintl compile --check` in CI so a catalog edit without recompilation fails the build.
 
 Messages that come from outside your repository (a TMS delivering strings at runtime) are not in the compiled map, so either recompile when they change or pass `parse: parseICU` as a fallback. The full walk-through is in [Message syntax](Message-Syntax#precompiling-icu-messages) and [CI](CI#keep-precompiled-icu-messages-fresh).
+
+## Build-verified catalogs
+
+Every catalog the build plugins (`typedintl()` from `@typedintl/cli/vite`, `withTypedintl()` from `@typedintl/cli/next`) see is checked for keys named `__proto__`, `constructor` or `prototype`, in any form (an identifier, a string, a computed literal, a method or accessor, inside arrays, at any depth of JSON). Such a key fails the build with an `UnsafeCatalogKeyError` naming the key, the file, the line and the column. This happens for every syntax (`simple`, `icu`, `i18next`) and with `precompile: false` too.
+
+A catalog the build can prove holds exactly what it checked is then marked with `trustedCatalog` (from `@typedintl/core/trust`, a tiny entry, so catalog chunks never import the whole `@typedintl/core`). Loading a marked catalog into an empty slot stores it as it is, without the runtime key scan (an 8k-key locale took about 0.5 ms to scan). The plugins mark:
+
+- a JSON catalog (the module the plugin emits, or Vite's own JSON module when its default export is provably the JSON's value);
+- a TypeScript or JavaScript module whose default export and exported `const` objects are built only from literals (strings, numbers, booleans, `null`, template literals without substitutions, arrays and object literals without computed keys, methods or `__proto__:`), other such top-level `const`s and `JSON.parse("…")`, and that runs nothing else: besides type declarations, type-only imports and `export { … }` lists of its own bindings, it has no statement other than those `const`s and exports, and every `const` initializer is evaluated at build time, used or not.
+
+What is not marked keeps the runtime check, which drops unsafe keys:
+
+- a module with a value import, a re-export, a spread of an import, a function call (`composeCatalogs`, `Object.freeze`), a `let`, a top-level statement, or a `const` whose initializer the build cannot evaluate (an IIFE, `Object.assign`, `await import()`, `fetch`), since that code runs when the module loads and could change an exported object after the check;
+- a value nested deeper than 64 levels, which is not verified;
+- a file outside the `catalogs` globs, inside `node_modules`, or imported with a query (`?raw`, `?url`);
+- data a loader fetches or parses at runtime, and catalogs passed to `createIntl({ locales })` directly (those are not scanned either; keep the unsafe key names out of them too).
+
+The runtime scan also stops at 64 levels: a loaded catalog nested deeper (or one that contains itself) is copied without what lies past that depth or past the cycle.
+
+`trustedCatalog(catalog)` is public, for build tools of your own: it returns its argument, marked. Pass it only objects built from source your build checked, never data from `fetch`, `JSON.parse`, storage or user input. The mark is permanent and follows the object, not its contents, so never mutate a marked catalog. In production a key added later is stored unchecked, and lookups already memoized for the stored catalog keep their old answers. In development (`NODE_ENV` is not `"production"`) loading still scans a marked catalog and throws if it holds an unsafe key. A marked catalog loaded where data already exists (a namespace merged into a loaded locale) is merged and sanitized like any other.
+

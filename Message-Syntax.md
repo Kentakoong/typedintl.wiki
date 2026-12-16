@@ -108,7 +108,7 @@ Behavior to know about:
 - **BigInt.** A `bigint` param is formatted exactly, with no rounding past 2^53.
 - **Errors.** `format()` throws `ICUSyntaxError` for malformed templates (an unbalanced or stray `}` always errors, as does a missing `other` case, nesting deeper than 32 levels, and unsupported argument types). `createIntl` catches it, reports `reason: "format-error"` to `onMissing`, and tries the next locale in the chain.
 - **Unsupported argument types** such as `spellout`, `duration` and `ordinal` are rejected at runtime and are also type errors, so you find out when you type the message, not when a user sees the fallback.
-- **Cache.** `cacheSize` (default 4096) bounds the number of `Intl` formatter instances per adapter. Compiled templates are memoized separately (bounded; a template that fails to parse is cached too), and plural categories and `#` numbers are memoized per locale (`memoSize`, default 4096 numbers besides the counts 0-1023).
+- **Cache.** `cacheSize` (default 4096) bounds the number of `Intl` formatter instances per adapter; a full cache is cleared, and each placeholder keeps the formatter it already built, so only placeholders that have not formatted yet build one again. Compiled templates are memoized separately (bounded; a template that fails to parse is cached too), and plural categories and `#` numbers are memoized per locale (`memoSize`, default 4096 numbers besides the counts 0-1023).
 
 ### Precompiling ICU messages
 

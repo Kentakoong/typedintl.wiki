@@ -21,11 +21,15 @@ ICU MessageFormat 1.0 backed by `@formatjs/icu-messageformat-parser` and the pla
 ```ts
 import {
   createICUSyntax,
+  createIntl,
+  defineI18n,
   icuSyntax,
   parseICU,
   ICUSyntaxError,
 } from "@typedintl/core/syntax/icu";
 ```
+
+`createIntl` and `defineI18n` from this entry are the core ones with `icuSyntax` as their default syntax, so the built-in simple syntax is not bundled. Their `syntax` option takes an adapter (another ICU instance from `createICUSyntax`), not a name, and a `config.syntax` other than `"icu"` is a type error. Add React with [`createReactI18n`](React-Reference#createreacti18ni18n).
 
 ### `icuSyntax` and `createICUSyntax(options?)`
 
@@ -35,7 +39,7 @@ import {
 | ----------- | ---------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `styles`    | `ICUNamedStyles` | none        | Named styles for `{n, number, name}`, `{d, date, name}` and `{t, time, name}`: `{ number?: Record<string, Intl.NumberFormatOptions>, date?: ..., time?: ... }`.                                                   |
 | `timeZone`  | `string`         | host's zone | IANA time zone of every date and time in messages (`{d}` with a `Date`, `{d, date}`, `{t, time}`, named styles, `::` skeletons). A named style with its own `timeZone` keeps it; `createIntl({ timeZone })` wins. |
-| `cacheSize` | `number`         | `4096`      | Maximum `Intl` formatter instances kept by the adapter. Compiled templates are cached separately (up to 10,000, replaced at random when full; a template that fails to parse is cached too).                      |
+| `cacheSize` | `number`         | `4096`      | Maximum `Intl` formatter instances shared by the adapter; when full, that cache is cleared (each placeholder keeps the formatter it already built, so only placeholders that have not formatted yet build one again). Compiled templates are cached separately (up to 10,000, replaced at random when full; a template that fails to parse is cached too). |
 | `memoSize`  | `number`         | `4096`      | Memoized plural categories and `#` number texts per locale, besides the counts 0-1023. `Infinity` never evicts; `0` turns the memo off.                                                                           |
 
 ```ts

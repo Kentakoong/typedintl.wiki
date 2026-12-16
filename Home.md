@@ -54,7 +54,7 @@ export const App = () => (
 
 ### Integrations
 
-- [React](Integrating-with-React): `createReactIntl`, hooks, `T`, Suspense (framework independent)
+- [React](Integrating-with-React): `createReactIntl`, `createReactI18n`, hooks, `T`, Suspense (framework independent)
 - [React with Vite](Integrating-with-React-and-Vite): a client-rendered SPA
 - [Next.js](Integrating-with-Next.js): the App Router with server and client components, a proxy, localized `Link`
 - [TanStack Start](Integrating-with-TanStack-Start): SSR, server functions and routing
