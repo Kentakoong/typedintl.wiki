@@ -210,7 +210,7 @@ export async function handleSignup(request: Request): Promise<Response> {
 - `problem(code, params, options?)` returns a throwable `ProblemError`. The params argument is required exactly when the code has required params, and each param is typed. A code without params takes none (`{}` or `undefined`). `options` takes `detail`, `retryAfter`, `cause` and `fields`, typed as the registry's field problems.
 - Only declared params are sent. `problem("auth.email_taken", user)` sends `email`, never `user.passwordHash`, and list items keep only their declared fields. In development, `onInternal` gets a `TypeError` naming the params that were dropped.
 - `field(path, code, params)` builds an `errors[]` entry for a code whose surface is `field`. `validation(input)` wraps Standard Schema issues (mapped through the same Zod table the client uses) or field problems in `validation.failed`. It needs the `validationCodes` preset: without `validation.failed` in the registry, `problems.validation` is typed `never`.
-- `toBody(error)` / `toResponse(error)` never throw. Unknown errors, problems from other registries, client-origin codes (a server never sends `network.*` or other `origin: "client"` codes; `problem()` and `field()` reject them at the type level) and problems that cannot be encoded become `internal.unexpected` (500) without leaking their message. A problem cannot be encoded when its params do not match their declared types (this catches `as any` and JavaScript callers), when its body is not serializable, or when a callback throws. `onInternal` receives the cause with the request id. It is called once for every 5xx response: `internal.unexpected` and any registered 5xx code you throw (it then receives the `ProblemError`, whose `cause` is the underlying error). The generated Go (`OnInternal`) and Python (`on_internal`) runtimes call their hook for the same responses. `validateParams: false` skips the param check.
+- `toBody(error)` / `toResponse(error)` never throw. Unknown errors, problems from other registries, client-origin codes (a server never sends `network.*` or other `origin: "client"` codes; `problem()` and `field()` reject them at the type level), codes with `visibility: "internal"` (on the problem or one of its fields, so neither the code nor its developer title reaches the wire) and problems that cannot be encoded become `internal.unexpected` (500) without leaking their message. A problem cannot be encoded when its params do not match their declared types (this catches `as any` and JavaScript callers), when its body is not serializable, or when a callback throws. `onInternal` receives the cause with the request id. It is called once for every 5xx response: `internal.unexpected` and any registered 5xx code you throw (it then receives the `ProblemError`, whose `cause` is the underlying error). The generated Go (`OnInternal`) and Python (`on_internal`) runtimes call their hook for the same responses. `validateParams: false` skips the param check.
 - `isProblem(error)` narrows to the registry's problems: after `error.problem.code === "credits.plan"`, `error.problem.params` is typed.
 
 The wire document is RFC 9457 plus a few members:
@@ -530,30 +530,30 @@ Forbidden changes always fail. Before 1.0.0, a minor bump covers major changes a
 
 **Version skew.** Minor changes are safe for older clients: new codes decode as `unknown` (generic copy plus `onIssue`), new optional params are ignored and new enum values use `_other`. A required param made optional is major because an older client would degrade a problem without it. When a server is rolled back, only major changes can hurt, and they surface as `degraded` problems, not as values that lie about their type. A server that sends the `Typedintl-Contract` header lets the client report `onIssue({ kind: "contract-skew", server, client })`.
 
-### Adopting a mirai-v3 registry
+### Adopting a code-list v3 registry
 
-`typedintl import-registry` converts mirai's schema v3 `registry.public.json` into a typedintl registry, so you can adopt the contract without rewriting it:
+A `code-list-v3` registry has a numeric schema `"version": 3` and lists its codes as `{ code, ... }` objects (often named `registry.public.json`). `typedintl import-registry` converts one into a typedintl registry, so you can adopt the contract without rewriting it:
 
 ```sh
-typedintl import-registry --from mirai-v3 contracts/registry/errors/registry.public.json \
-  --name mirai --contract-version 3.0.0 --out errors.registry.json
+typedintl import-registry --from code-list-v3 contracts/registry/errors/registry.public.json \
+  --name shop-api --contract-version 3.0.0 --out errors.registry.json
 ```
 
 - Codes, statuses, surfaces, `retryable`, `safeDetails`, titles, deprecations, domains, enums and every param type map one to one. Optional params stay optional and everything else becomes required.
-- mirai's extra surfaces (`checkout`, `media`) are declared in `surfaces`.
-- `origin: "auth"` becomes `server`, with the original kept in `extensions["x-mirai"].origin`. Client codes drop their `status: 0`.
-- `since` keeps mirai's month format (`"2026-10"`). Retired codes (plain strings) become `{ code }`.
-- `legacyNumericCodes` and `detail` templates move to `extensions["x-mirai"]`, keyed by code, for a legacy envelope adapter. Unknown fields are kept there too, with a warning.
-- Param types with no typedintl equivalent become `string`, with the original kept in `extensions["x-mirai"].paramTypes[code][param]`. `uuid`, `ulid`, `email`, `url` and `uri` map silently; any other type is reported as a warning.
-- mirai's `"version": 3` is the schema version. The contract version is `--contract-version`, else the registry's `contractVersion` field, else `registryVersion`, else `1.0.0` with a warning (then every import looks like `1.0.0` and `contract diff --require-bump` cannot see a bump).
+- Surfaces the input uses beyond the declared ones (`checkout`, `media`) are declared in `surfaces`.
+- `origin: "auth"` becomes `server`, with the original kept in `extensions["x-code-list"].origin`. Client codes drop their `status: 0`.
+- `since` keeps its month format (`"2026-10"`). Retired codes (plain strings) become `{ code }`.
+- `legacyNumericCodes` and `detail` templates move to `extensions["x-code-list"]`, keyed by code, for a legacy envelope adapter. Unknown fields are kept there too, with a warning.
+- Param types with no typedintl equivalent become `string`, with the original kept in `extensions["x-code-list"].paramTypes[code][param]`. `uuid`, `ulid`, `email`, `url` and `uri` map silently; any other type is reported as a warning.
+- `"version": 3` is the schema version. The contract version is `--contract-version`, else the registry's `contractVersion` field, else `registryVersion`, else `1.0.0` with a warning (then every import looks like `1.0.0` and `contract diff --require-bump` cannot see a bump). Without `--name` or a `name` field, the contract is called `errors`.
 
 The result is validated before it is written. Then generate TypeScript with `gen errors --lang ts`, point `errors.registry` at it in `typedintl.config.ts`, and gate later changes with `contract diff --require-bump`.
 
-`contract pull`, `contract check` and `contract diff` also read a mirai registry directly. `--from-format` sets the format of `--from`, `--against` and the diff inputs: `auto` (the default) converts a registry whose `"version"` is the number `3`, `typedintl` never converts, and `mirai-v3` always does (and fails on anything else). A pull from a mirai source records `"sourceFormat": "mirai-v3"` in the lock, and the vendored file is the converted, canonical registry:
+`contract pull`, `contract check` and `contract diff` also read a `code-list-v3` registry directly. `--from-format` sets the format of `--from`, `--against` and the diff inputs: `auto` (the default) converts a registry whose `"version"` is the number `3`, `typedintl` never converts, and `code-list-v3` always does (and fails on anything else). A pull from such a source records `"sourceFormat": "code-list-v3"` in the lock, and the vendored file is the converted, canonical registry:
 
 ```sh
-typedintl contract pull --from-format mirai-v3 \
-  --from git+https://github.com/acme/mirai.git#contracts/registry.public.json \
+typedintl contract pull --from-format code-list-v3 \
+  --from git+https://github.com/acme/api.git#contracts/registry.public.json \
   --gen ts:src/errors.registry.ts
 ```
 

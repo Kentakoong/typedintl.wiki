@@ -171,6 +171,7 @@ routes.withLocale("/users/[id]", "de", { id: "a b" }); // "/de/nutzer/a%20b" (pa
 routes.withLocale("/docs/[...slug]", "en", { slug: "guides/setup" }); // "/docs/guides/setup"
 routes.withLocale.unsafe("/de/ueber-uns", "en"); // "/about" (a prefix for another locale is replaced)
 routes.withLocale.unsafe("/about?x=1#top", "de"); // "/de/ueber-uns?x=1#top"
+routes.withLocale.unsafe('/about?q="><img>', "de"); // "/de/ueber-uns?q=%22%3E%3Cimg%3E" (the suffix is encoded too)
 routes.withoutLocale("/de/ueber-uns"); // "/about"
 routes.match("/de/nutzer/42"); // { locale: "de", pathname: "/users/42", routeKey: "/users/[id]", params: { id: "42" }, localeSource: "prefix" }
 routes.getAvailableLocales("/about"); // ["en", "de"]

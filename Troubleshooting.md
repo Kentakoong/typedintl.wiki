@@ -148,6 +148,15 @@ If a single call reports "Type instantiation is excessively deep and possibly in
 | `unused-key` for a form code | Add nothing to `ignoreUnused` first: `check` follows constants exported from other files and encoders passed to helpers. See [CLI reference](CLI-Reference#rules). |
 | Imported translations are missing                                                      | `typedintl import` leaves untranslated and fuzzy entries out so the fallback locale and `check` still see the gap. Pass `--include-fuzzy` or `--source-fallback` to keep them.  |
 
+## Security
+
+- **Params are inserted verbatim.** `t("greeting", { name })` does not escape `name`. React escapes the text it renders, but when you build HTML yourself (a string for `innerHTML`, an email template, server-rendered markup outside React), escape the params, or the result, for HTML.
+- **Don't call `setLocale` per request on a server.** An intl instance is shared by every request in the process, so `setLocale` in one request changes the locale of the others. Use `i18n.forLocale(locale)` (immutable, cached views), an instance per request, or `<IntlProvider locale>`.
+- **Never pass request input as a namespace to a custom `load`.** Namespaces name the modules or files your loader imports or fetches: take them from your code, not from a URL, header or body.
+- **Validate the locale segment in Next.js.** The server `setRequestLocale()` throws a `RangeError` (`[typedintl] setRequestLocale(): unsupported locale "xx"`) for a locale the config does not list, so a request for `/xx/about` is a server error unless the layout checks `params.locale` first and calls `notFound()`. See [Integrating with Next.js](Integrating-with-Next.js).
+- **Localized links stay on your site.** The standalone server `Link` adds no `/<locale>` prefix when the locale is not a plain path segment, and `withLocale.unsafe` percent-encodes the `?query#hash` it keeps (quotes, `<`, `>`, spaces), so request-derived locales and paths cannot produce a protocol-relative URL or break out of an attribute. See [Next.js reference](Next.js-Reference#link) and [SEO reference](SEO-Reference).
+- **The CLI runs project code.** `typedintl check`, `compile` and `gen errors` import `typedintl.config.ts` and the `errors.registry` module; `contract pull` without `--from` imports the lock file's `source` when it is a `.ts`/`.js` module. Treat the config and `errors.registry.lock.json` as trusted code, and do not run the CLI on an untrusted checkout where secrets are available. See [Trust and the project root](CLI-Reference#trust-and-the-project-root).
+
 ## Module and compiler setup
 
 **`Cannot find module '@typedintl/core/server' or its corresponding type declarations`.** Subpath exports need a modern resolver. Use `"moduleResolution": "bundler"` (apps with a bundler) or `"node16"` / `"nodenext"` (Node ESM). Message params are typed the same under all three. The legacy `"node"` (node10) resolver ignores `exports` and cannot find any subpath.

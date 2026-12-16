@@ -12,7 +12,7 @@ import { createNextIntl } from "@typedintl/core/providers/next";
 | --------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------- |
 | `getTranslations`, `getLocale`                                                    | real, async                                | real, uses the client instance                                  |
 | `getMessages`                                                                     | real, async                                | rejects (a server API)                                          |
-| `setRequestLocale`                                                                | pins the locale for the request            | switches the client instance in the browser; a no-op during SSR |
+| `setRequestLocale`                                                                | pins the locale for the request; throws a `RangeError` for an unlisted locale | switches the client instance in the browser; a no-op during SSR |
 | `Link`, `getPathname`, `routes`                                                   | real                                       | real                                                            |
 | `useTranslations`, `useLocale`, `useNow`, `useOnLocaleChange`, `T`, `IntlContext` | throw `[typedintl] <name> is a client API` | real                                                            |
 | `IntlProvider`                                                                    | passthrough `Fragment`                     | real provider                                                   |
@@ -196,7 +196,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
 
 ## Localized navigation
 
-`createNextIntl` builds these from `routes`; `createLocalizedNavigation(routesOrConfig, adapter?)` creates the same helpers directly from a `defineLocalizedRoutes` result (or its config) when you do not need the rest. The standalone `Link` export localizes without a route table.
+`createNextIntl` builds these from `routes`; `createLocalizedNavigation(routesOrConfig, adapter?)` creates the same helpers directly from a `defineLocalizedRoutes` result (or its config) when you do not need the rest. The standalone `Link` export localizes without a route table: it prefixes a root-relative `href` with `/<locale>`, and adds no prefix when the locale (from `props.locale` or the request) is not a plain path segment (letters and digits in `-` or `_` separated subtags), so a request locale such as `/evil.example` cannot turn `/about` into `//evil.example/about`.
 
 ### `Link`
 
