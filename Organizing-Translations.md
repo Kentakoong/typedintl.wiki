@@ -360,6 +360,7 @@ Rules to design around:
 - **The whole fallback chain loads.** `setLocale("fr-CA")`, `preloadLocale` and `loadNamespace` also load the lazy catalogs of `fr`, `fallbackLocale` and `defaultLocale`, so fallbacks work as soon as the call resolves.
 - **Concurrency and failure.** Concurrent loads of the same locale or namespace share one request, the latest `setLocale` wins, and a failed load rejects and is retried by the next call.
 - **Do the loading before rendering.** In React, call `loadNamespace` in a route loader or pass its promise to `useTranslations(namespace, promise)` to suspend, see [React](Integrating-with-React). In Next.js and Node servers, `await` it in the layout or request handler. See the framework guides in the [docs index](Home#integrations).
+- **Hundreds of namespaces?** [Split namespaces](Split-Namespaces-Reference) (`@typedintl/core/split`) make every namespace module its own chunk: routes preload what they render, and the server sends that list so the browser hydrates with the same namespaces.
 
 ### Keep locale types out of the instance module
 

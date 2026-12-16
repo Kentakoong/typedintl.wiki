@@ -79,7 +79,7 @@ it("reports a lookup that no locale can serve", () => {
 });
 ```
 
-Events carry `locale`, `key`, and, when relevant, `fallbackLocale` (served from a fallback), `reason: "format-error"` (a malformed message) or `reason: "missing-params"`.
+Events carry `locale`, `key`, and, when relevant, `fallbackLocale` (served from a fallback), `reason: "format-error"` (a malformed message), `reason: "missing-params"` or, with [split namespaces](Split-Namespaces-Reference), `reason: "not-loaded"` and `namespace` (the namespace had not loaded yet).
 
 **Throw from `onMissing`** to turn every miss into a failing test. Put it in a shared helper and use it for the whole suite:
 

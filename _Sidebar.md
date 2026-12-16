@@ -29,6 +29,7 @@
 **Reference**
 
 - [Core](Core-Reference)
+- [Split namespaces](Split-Namespaces-Reference)
 - [Formatters](Formatters-Reference)
 - [Server](Server-Reference)
 - [SEO](SEO-Reference)
