@@ -6,7 +6,7 @@ A syntax adapter decides how a message string is read: which placeholders it dec
 | `@typedintl/core/syntax/icu`             | `icuSyntax`, `createICUSyntax(options)` | `{count, plural, one {# item} other {# items}}` |
 | `@typedintl/core/syntax/icu/runtime`     | `createICURuntimeSyntax(options)`       | the same, precompiled by `typedintl compile`    |
 | `@typedintl/core/syntax/icu/precompiled` | `icuSyntax`, `createICUSyntax(options)` | the same, precompiled by the build plugin       |
-| `@typedintl/core/syntax/i18next`         | `i18nextSyntax`, `createI18nextSyntax()` | `{{name}}`, `item_one` / `item_other` keys      |
+| `@typedintl/core/syntax/i18next`         | `i18nextSyntax`, `createI18nextSyntax(options)` | `{{name}}`, `item_one` / `item_other` keys      |
 
 Gzip sizes per entry are in the [README's subpath table](https://github.com/Kentakoong/typedintl/blob/main/README.md#subpath-exports), measured on every build.
 
@@ -154,10 +154,14 @@ packCompiled(["Hi {name}!"]);
 
 ```typescript
 const i18nextSyntax: SyntaxAdapter<"i18next">;
-function createI18nextSyntax(): SyntaxAdapter<"i18next">;
+function createI18nextSyntax(options?: I18nextSyntaxOptions): SyntaxAdapter<"i18next">;
+
+interface I18nextSyntaxOptions {
+  readonly cacheSize?: number; // default 256
+}
 ```
 
-`i18nextSyntax` is a ready adapter, passed as it is (`syntax: i18nextSyntax`), like `icuSyntax`. `createI18nextSyntax()` builds a new adapter, as `createICUSyntax(options)` does for ICU.
+`i18nextSyntax` is a ready adapter, passed as it is (`syntax: i18nextSyntax`), like `icuSyntax`. `createI18nextSyntax(options)` builds a new adapter with its own formatter cache, as `createICUSyntax(options)` does for ICU. `cacheSize` is the most `Intl` formatters (one per locale, time zone and placeholder format) it keeps; past it the cache is emptied and refilled on use, and `0` keeps none.
 
 `{{var}}` interpolation and `_zero`, `_one`, `_two`, `_few`, `_many`, `_other` plural keys selected by a numeric `count` param with `Intl.PluralRules` (an exact `_zero` wins for `0`). `t("item", { count: 2 })` finds `item_other`; the base key `item` is a virtual key whose params are `count` plus the placeholders of every variant, and `has("item")` is `true`. Ordinal keys (`place_ordinal_one`, `place_ordinal_two`, ...) are selected with `t("place", { count, ordinal: true })`. A locale key that `Intl.PluralRules` rejects (such as `en_US`) is reported as a format error. `format` leaves unknown placeholders verbatim.
 

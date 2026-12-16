@@ -169,6 +169,8 @@ const sharedIntl = <C extends Shared>(
 
 The reverse is refused: an instance over the narrower catalog cannot stand in for the wider one. Catalogs that are not subtypes of each other are not assignable either, and neither is a catalog that has other params at a shared key. `TranslationFn` is covariant in its catalog, so the check compares the two catalogs once instead of every overload. Two known gaps remain, because TypeScript cannot check the covariance it is declared with: a target catalog with a wider message type (`{ a: string }`) accepts a translator whose message at `a` has params (`"x {p}"`), so `t("a")` through the target then compiles without them; and a target catalog with an optional key (`b?: "y {q}"`) is accepted the same way.
 
+The syntax and the rich-result type are part of a translator's type too: an ICU translator is not assignable to a simple one (`TranslationFn<C, "simple">`), nor to one of a syntax no adapter has, and a React translator (whose rich results are `ReactNode`) is not assignable to a plain one, nor the reverse. Any translator is assignable to one of the syntax `string`.
+
 ## Where the types stop
 
 - **Nesting deeper than 8 segments** is not typed, unless `Register["maxDepth"]` raises the limit. See [Organizing translations](Organizing-Translations#nesting-and-key-depth).
@@ -213,10 +215,10 @@ intl.t("greeting");
 ```
 
 ```text
-Argument of type 'string' is not assignable to parameter of type 'MessageDescriptor<"greeting", undefined> & { readonly params?: undefined; }'.
+Argument of type '"greeting"' is not assignable to parameter of type '"greeting" & { readonly "typedintl: this message needs params": { readonly name: string | number; }; }'.
 ```
 
-This message is misleading: it comes from the descriptor overload. When a string key is "not assignable to a `MessageDescriptor`", the actual problem is almost always a missing params argument. Pass `{ name: "Ada" }`.
+The property name is the message, and its type lists the params the key needs. Pass `{ name: "Ada" }`.
 
 ### An extra or misspelled parameter
 
