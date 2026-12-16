@@ -151,25 +151,27 @@ See [Locale detection and routing](Locale-Detection-and-Routing#typed-routes).
 
 A translator or instance over a wider catalog is assignable to one over a narrower catalog. This is the case for an app whose catalog mounts a shared package's catalog: shared code takes any app's instance and uses only the shared part, with no cast. It works through a generic receiver too:
 
+`IntlOf<C, L, S>` is the type of an instance over the catalog `C`. The locale union `L` and the syntax id `S` default to the [registered](#registering-one-instance) ones (`RegisteredLocale`, `RegisteredSyntax`), so in an app that registers its instance `IntlOf<Shared>` is enough:
+
 ```ts
-import type { IntlInstance } from "@typedintl/core";
+import type { IntlOf } from "@typedintl/core";
 
 const shared = { ui: { errors: { quota: "Out of quota" } } } as const;
 type Shared = typeof shared;
 
-type SharedIntl = Pick<IntlInstance<Shared, "en" | "th", "icu">, "getLocale" | "has" | "t">;
+type SharedIntl = Pick<IntlOf<Shared, "en" | "th", "icu">, "getLocale" | "has" | "t">;
 
 // Takes any instance whose catalog mounts `Shared`, and uses only that part. No cast.
 const sharedIntl = <C extends Shared>(
-  intl: Pick<IntlInstance<C, "en" | "th", "icu">, "getLocale" | "has" | "t">,
+  intl: Pick<IntlOf<C, "en" | "th", "icu">, "getLocale" | "has" | "t">,
 ): SharedIntl => intl;
 ```
 
-The reverse is refused: an instance over the narrower catalog cannot stand in for the wider one. Catalogs that are not subtypes of each other are not assignable either, and neither is a catalog that has other params at a shared key. `TranslationFn` is covariant in its catalog, so the check compares the two catalogs once instead of every overload.
+The reverse is refused: an instance over the narrower catalog cannot stand in for the wider one. Catalogs that are not subtypes of each other are not assignable either, and neither is a catalog that has other params at a shared key. `TranslationFn` is covariant in its catalog, so the check compares the two catalogs once instead of every overload. Two known gaps remain, because TypeScript cannot check the covariance it is declared with: a target catalog with a wider message type (`{ a: string }`) accepts a translator whose message at `a` has params (`"x {p}"`), so `t("a")` through the target then compiles without them; and a target catalog with an optional key (`b?: "y {q}"`) is accepted the same way.
 
 ## Where the types stop
 
-- **Nesting deeper than 8 segments** is not typed. See [Organizing translations](Organizing-Translations#nesting-and-key-depth).
+- **Nesting deeper than 8 segments** is not typed, unless `Register["maxDepth"]` raises the limit. See [Organizing translations](Organizing-Translations#nesting-and-key-depth).
 - **Very long ICU messages** (more than 40 cases in one `plural` or `select`, more than 80 arguments and branches, more than 128 nested braces) get a `"[typedintl] message too complex"` parameter. See [Troubleshooting](Troubleshooting#message-too-complex).
 - **Loaded translations are not type-checked.** Only the default locale you pass to `createIntl` types `t()`. Other locales loaded from JSON or a TMS are verified by `typedintl check`, not by `tsc`.
 - **Dynamic keys** (`t(`a.${b}`)`) are not typed. See [Organizing translations](Organizing-Translations#dynamic-keys).

@@ -5,7 +5,7 @@ typedintl is designed so that most mistakes never reach a test: a wrong key or p
 `createTestIntl` takes the same options as `createIntl`, with defaults for everything, and records every missing-translation event in `intl.missing`.
 
 ```ts
-import { createTestIntl } from "@typedintl/core";
+import { createTestIntl } from "@typedintl/core/testing";
 import { expect, it } from "vitest";
 
 it("greets by name", () => {
@@ -23,10 +23,21 @@ it("greets by name", () => {
 - Your own `onMissing` still runs: the recorded events are in addition, not instead.
 - Syntax, `fallbackLocale`, `load` and `missing` work as in `createIntl`, so test with the syntax you ship (`syntax: icuSyntax`).
 
+```typescript
+function createTestIntl(options?: TestIntlOptions): IntlInstance<...> & { readonly missing: MissingTranslationEvent[] };
+```
+
+| Option                                        | Default                             | Description                                |
+| --------------------------------------------- | ----------------------------------- | ------------------------------------------ |
+| `locales`                                     | `{ en: {} }`                        | Catalogs.                                  |
+| `defaultLocale`                               | first key of `locales`, else `"en"` | Initial locale.                            |
+| `fallbackLocale`, `syntax`, `load`, `missing` | as `createIntl`                     | See [`createIntl`](Core-Reference#createintloptions). |
+| `onMissing`                                   | none                                | Called in addition to recording the event. |
+
 Prefer testing against your real catalogs over inline fixtures, because that also tests the catalogs:
 
 ```ts
-import { createTestIntl } from "@typedintl/core";
+import { createTestIntl } from "@typedintl/core/testing";
 import { icuSyntax } from "@typedintl/core/syntax/icu";
 import { expect, it } from "vitest";
 
@@ -64,7 +75,7 @@ A missing key does not throw: `t()` returns the key and reports the event (why).
 **Assert on `intl.missing`** after the code under test ran:
 
 ```ts
-import { createTestIntl } from "@typedintl/core";
+import { createTestIntl } from "@typedintl/core/testing";
 import { expect, it } from "vitest";
 
 const en = { greeting: "Hello" } as const;
@@ -107,7 +118,7 @@ To make a missing key visible in rendered output instead, use `missing`: `missin
 Parity between locales is already a compile-time check (`LocaleShape`) and a CLI check (`missing-key`), so a test for it is rarely needed. A useful runtime test is that every locale **renders** a representative message without errors, because ICU syntax errors in a translation are only discovered when formatted:
 
 ```ts
-import { createTestIntl } from "@typedintl/core";
+import { createTestIntl } from "@typedintl/core/testing";
 import { icuSyntax } from "@typedintl/core/syntax/icu";
 import { expect, it } from "vitest";
 
@@ -139,7 +150,8 @@ Render the component inside an `IntlProvider` that holds a test instance. `rende
 
 ```tsx
 import { renderToStaticMarkup } from "react-dom/server";
-import { createIntl, createTestIntl } from "@typedintl/core";
+import { createIntl } from "@typedintl/core";
+import { createTestIntl } from "@typedintl/core/testing";
 import { IntlProvider, createReactIntl } from "@typedintl/core/providers/react";
 import { expect, it } from "vitest";
 
@@ -177,7 +189,7 @@ With React Testing Library the idea is the same; wrap with a custom `render`:
 
 ```jsx
 import { render } from "@testing-library/react";
-import { createTestIntl } from "@typedintl/core";
+import { createTestIntl } from "@typedintl/core/testing";
 import { IntlProvider } from "@typedintl/core/providers/react";
 import { en } from "../src/i18n/catalogs";
 
@@ -197,7 +209,7 @@ Pass a fixed `now` so relative times do not depend on the clock:
 
 ```tsx
 import { renderToStaticMarkup } from "react-dom/server";
-import { createTestIntl } from "@typedintl/core";
+import { createTestIntl } from "@typedintl/core/testing";
 import { createIntlFormatters } from "@typedintl/core/intl";
 import { IntlProvider, useNow } from "@typedintl/core/providers/react";
 import { expect, it } from "vitest";
@@ -252,7 +264,7 @@ With no hook to read from, the type is `TranslationsHookMock<unknown>`. To type 
 
 ```ts
 const useTranslations = createUseTranslationsMock<Catalog, "icu", ReactNode>({
-  intl: intl.forLocale("en"),
+  intl: i18n.forLocale("en"),
 });
 ```
 

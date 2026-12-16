@@ -5,7 +5,7 @@
 ## Generate
 
 ```bash
-pnpm add -D @typedintl/cli typedintl     # or npx @typedintl/cli in a Go-only repository
+pnpm add -D @typedintl/cli @typedintl/core     # or npx @typedintl/cli in a Go-only repository
 typedintl gen errors --lang go --package apierrors \
   --registry errors.registry.json --out internal/apierrors/errors_gen.go
 ```

@@ -80,7 +80,7 @@ messages.map((message) => formatError(message, intl.t)); // ["Adresse e-mail inv
 import { useForm } from "react-hook-form";
 import { createIntl } from "@typedintl/core";
 import {
-  applyApiErrorsRHF,
+  applyRHFApiErrors,
   formatFieldError,
   typedResolver,
 } from "@typedintl/core/forms";
@@ -111,7 +111,7 @@ export function SignUp() {
     if (!response.ok) {
       // Field errors land on their fields; a form-level error lands on `root.serverError`.
       // `{ code: "auth.taken" }` resolves to errors.auth.taken, like createErrorResolver.
-      applyApiErrorsRHF(form.setError, await response.json(), {
+      applyRHFApiErrors(form.setError, await response.json(), {
         t: intl.t,
         has: intl.has,
       });
@@ -132,7 +132,7 @@ export function SignUp() {
 ```
 
 - `typedResolver(schema, { t })` translates in the resolver instead of encoding (no live re-translation). Its result has React Hook Form's `ResolverResult` shape, so `useForm({ resolver: typedResolver(schema) })` infers the form values from the schema and `handleSubmit` receives the schema output type.
-- `applyApiErrorsRHF(setError, payload, { t, has, namespace, fieldMap, rootName, prefix })` sets one error per field and a form-level error on **`root.serverError`** (change it with `rootName`). A payload error with no path is form-level.
+- `applyRHFApiErrors(setError, payload, { t, has, namespace, fieldMap, rootName, prefix })` sets one error per field and a form-level error on **`root.serverError`** (change it with `rootName`). A payload error with no path is form-level.
 - `applyRHFError(setError, path, error, options)` applies a single error. An empty path targets the root error.
 - `formatFieldError(fieldError, t, options)` formats a React Hook Form `FieldError` or an encoded string, and falls back to translating the error `type`.
 
@@ -141,7 +141,7 @@ export function SignUp() {
 ```tsx
 import { useForm } from "@tanstack/react-form";
 import { createIntl } from "@typedintl/core";
-import { applyApiErrors, formatError } from "@typedintl/core/forms";
+import { applyTanStackApiErrors, formatError } from "@typedintl/core/forms";
 
 const en = {
   validation: { invalid_email: "Enter a valid email." },
@@ -159,7 +159,7 @@ export function SignUp() {
       });
       if (!response.ok) {
         // API names the field "user_email"; the form calls it "email". Items keep bracket paths: "items[0].name".
-        applyApiErrors(formApi, await response.json(), {
+        applyTanStackApiErrors(formApi, await response.json(), {
           fieldMap: { user_email: "email" },
         });
       }
@@ -180,9 +180,9 @@ export function SignUp() {
 }
 ```
 
-`applyApiErrors` stores the server's `{ code, params }` records as they are, and `formatError` translates them at render time. Pass `formatError` the same `namespace` and `has` options, so an API code like `auth.taken` finds `errors.auth.taken`.
+`applyTanStackApiErrors` stores the server's `{ code, params }` records as they are, and `formatError` translates them at render time. Pass `formatError` the same `namespace` and `has` options, so an API code like `auth.taken` finds `errors.auth.taken`.
 
-`applyApiErrors(form, payload, { fieldMap, channel })` writes to the `onServer` channel by default (use `channel: "onSubmit"` to write there instead) and returns the error map it applied. `toServerValidateResult(payload, options)` returns the same `{ form?, fields }` map for TanStack Start's `createServerValidate`. Field names use bracket paths (`items[0].name`).
+`applyTanStackApiErrors(form, payload, { fieldMap, channel })` writes to the `onServer` channel by default (use `channel: "onSubmit"` to write there instead) and returns the error map it applied. `toServerValidateResult(payload, options)` returns the same `{ form?, fields }` map for TanStack Start's `createServerValidate`. Field names use bracket paths (`items[0].name`).
 
 ## Conform
 
@@ -206,7 +206,7 @@ formatConformErrors(submissionError, intl.t); // { email: ["Enter a valid email.
 
 ## API error payloads
 
-`applyApiErrors`, `applyApiErrorsRHF` and `toServerValidateResult` read an `ApiErrorPayload`:
+`applyTanStackApiErrors`, `applyRHFApiErrors` and `toServerValidateResult` read an `ApiErrorPayload`:
 
 | Field                                     | Meaning                                                                                                                             |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -258,7 +258,3 @@ formatPath(["items", 0, "email"], "dot"); // "items.0.email"
 toDotPath(["items", 0, "email"]); // "items.0.email"
 toBracketPath(["items", 0, "email"]); // "items[0].email"
 ```
-
-## Aliases
-
-Each of these names an existing export, for consistent naming across the library: `applyRHFApiErrors` (`applyApiErrorsRHF`), `applyTanStackApiErrors` (`applyApiErrors`) and `typedIntlError` (`tiError`). From `@typedintl/core/syntax/i18next`, `createI18nextSyntax` is an alias of `i18nextSyntax`.

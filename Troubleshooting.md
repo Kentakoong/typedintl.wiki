@@ -22,7 +22,7 @@ intl.t("a.b.c.d.e.f.g.h.i");
 Argument of type '"a.b.c.d.e.f.g.h.i"' is not assignable to parameter of type '"a.b.c.d.e.f.g.[typedintl] nesting deeper than 8 levels is not typed"'.
 ```
 
-A string at the eighth segment is fine; an object at the eighth segment is where typing stops. Flatten the catalog (`"a.b.c.d.e.f.g.h.i"` is a valid flat key at any depth if you keep it as a single property name) or restructure so that the nesting is shallower. Deep nesting is also a smell: namespaces by feature (`checkout.cart.title`) rarely need more than 3 or 4 levels.
+A string at the eighth segment is fine; an object at the eighth segment is where typing stops. Flatten the catalog (`"a.b.c.d.e.f.g.h.i"` is a valid flat key at any depth if you keep it as a single property name) or restructure so that the nesting is shallower, or raise the limit with `maxDepth` in [`Register`](Core-Reference#types). Deep nesting is also a smell: namespaces by feature (`checkout.cart.title`) rarely need more than 3 or 4 levels.
 
 ## Message too complex
 

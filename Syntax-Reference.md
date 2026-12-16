@@ -1,12 +1,14 @@
 A syntax adapter decides how a message string is read: which placeholders it declares (typed at compile time) and how it is formatted at runtime. Pass one to `createIntl({ syntax })`. Guide: [Message syntax](Message-Syntax).
 
-| Import                             | Adapter                                 | Messages look like                              | Gzip    |
-| ---------------------------------- | --------------------------------------- | ----------------------------------------------- | ------- |
-| `@typedintl/core`                        | `simpleSyntax` (default)                | `Hello {name}`, `Read <a>terms</a>`             | in core |
-| `@typedintl/core/syntax/icu`             | `icuSyntax`, `createICUSyntax(options)` | `{count, plural, one {# item} other {# items}}` | 11.5 KB |
-| `@typedintl/core/syntax/icu/runtime`     | `createICURuntimeSyntax(options)`       | the same, precompiled by `typedintl compile`    | 3.4 KB  |
-| `@typedintl/core/syntax/icu/precompiled` | `icuSyntax`, `createICUSyntax(options)` | the same, precompiled by the build plugin       | 3.9 KB  |
-| `@typedintl/core/syntax/i18next`         | `i18nextSyntax()`                       | `{{name}}`, `item_one` / `item_other` keys      | 1.1 KB  |
+| Import                             | Adapter                                 | Messages look like                              |
+| ---------------------------------- | --------------------------------------- | ----------------------------------------------- |
+| `@typedintl/core`                        | `simpleSyntax` (default)                | `Hello {name}`, `Read <a>terms</a>`             |
+| `@typedintl/core/syntax/icu`             | `icuSyntax`, `createICUSyntax(options)` | `{count, plural, one {# item} other {# items}}` |
+| `@typedintl/core/syntax/icu/runtime`     | `createICURuntimeSyntax(options)`       | the same, precompiled by `typedintl compile`    |
+| `@typedintl/core/syntax/icu/precompiled` | `icuSyntax`, `createICUSyntax(options)` | the same, precompiled by the build plugin       |
+| `@typedintl/core/syntax/i18next`         | `i18nextSyntax`, `createI18nextSyntax()` | `{{name}}`, `item_one` / `item_other` keys      |
+
+Gzip sizes per entry are in the [README's subpath table](https://github.com/Kentakoong/typedintl/blob/main/README.md#subpath-exports), measured on every build.
 
 The syntax also types your parameters: with `icuSyntax`, `{count, plural, ...}` requires a `number`; with the simple syntax `{name}` accepts `string | number`.
 
@@ -151,8 +153,11 @@ packCompiled(["Hi {name}!"]);
 ## `@typedintl/core/syntax/i18next`
 
 ```typescript
-function i18nextSyntax(): SyntaxAdapter<"i18next">;
+const i18nextSyntax: SyntaxAdapter<"i18next">;
+function createI18nextSyntax(): SyntaxAdapter<"i18next">;
 ```
+
+`i18nextSyntax` is a ready adapter, passed as it is (`syntax: i18nextSyntax`), like `icuSyntax`. `createI18nextSyntax()` builds a new adapter, as `createICUSyntax(options)` does for ICU.
 
 `{{var}}` interpolation and `_zero`, `_one`, `_two`, `_few`, `_many`, `_other` plural keys selected by a numeric `count` param with `Intl.PluralRules` (an exact `_zero` wins for `0`). `t("item", { count: 2 })` finds `item_other`; the base key `item` is a virtual key whose params are `count` plus the placeholders of every variant, and `has("item")` is `true`. Ordinal keys (`place_ordinal_one`, `place_ordinal_two`, ...) are selected with `t("place", { count, ordinal: true })`. A locale key that `Intl.PluralRules` rejects (such as `en_US`) is reported as a format error. `format` leaves unknown placeholders verbatim.
 
@@ -177,7 +182,7 @@ const en = {
 const intl = createIntl({
   defaultLocale: "en",
   locales: { en },
-  syntax: i18nextSyntax(),
+  syntax: i18nextSyntax,
 });
 
 intl.t("item", { count: 1 }); // "1 item"

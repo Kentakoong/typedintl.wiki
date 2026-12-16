@@ -174,7 +174,7 @@ intl.t("ok.a.b.c.d.e.f.g");
 intl.t("tooDeep.a.b.c.d.e.f.g.h");
 ```
 
-The error text names the limit: `... parameter of type '"tooDeep.a.b.c.d.e.f.g.[typedintl] nesting deeper than 8 levels is not typed"'`. The runtime has no limit; only the types stop. `typedintl check` has no depth limit either.
+The error text names the limit: `... parameter of type '"tooDeep.a.b.c.d.e.f.g.[typedintl] nesting deeper than 8 levels is not typed"'`. The runtime has no limit; only the types stop. `typedintl check` has no depth limit either. For catalogs keyed by deep folder paths, raise the type-level limit with `maxDepth` in [`Register`](Core-Reference#types) (`interface Register { maxDepth: 12 }`); set it no higher than the deepest key needs, since a deeper limit costs type-checking time.
 
 **Recommended depth is two to four segments**: `feature.section.message`. Deeper nesting makes keys long, makes selectors slow to autocomplete and increases type-checking cost. If you find yourself at five levels, you probably want a new namespace (`checkout.cart.item.title` becomes the `cart` namespace with `item.title`) and a scoped `t`:
 

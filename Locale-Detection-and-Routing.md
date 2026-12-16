@@ -2,7 +2,7 @@ This guide covers how to pick the locale of a request, tell caches about it, bui
 
 Two framework-independent subpaths cover everything between an incoming request and a localized page:
 
-- `@typedintl/core/server` (3.1 KB gzip) detects the locale of a Web-standard `Request`, builds `Vary` and cookie headers, and carries the locale through async code.
+- `@typedintl/core/server` detects the locale of a Web-standard `Request`, builds `Vary` and cookie headers, and carries the locale through async code.
 - `@typedintl/core/seo` builds localized route tables, `hreflang` metadata and sitemap entries.
 
 Neither depends on React or Next.js. They work in Node 22.12+, Bun, Deno, Cloudflare Workers and any other runtime with `Request`, `Response` and `Headers`. (`runWithLocale` uses `node:async_hooks`, which those runtimes provide or polyfill.)

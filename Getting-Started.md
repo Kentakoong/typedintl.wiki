@@ -360,7 +360,7 @@ intl.t("greeting"); // "Hello", and onMissing runs with fallbackLocale "en"
 `createTestIntl` builds an instance with sensible defaults (`{ en: {} }` when you pass nothing) and records every missing-translation event in `intl.missing`.
 
 ```ts
-import { createTestIntl } from "@typedintl/core";
+import { createTestIntl } from "@typedintl/core/testing";
 
 const intl = createTestIntl({ locales: { en: { hi: "Hi {name}" } as const } });
 

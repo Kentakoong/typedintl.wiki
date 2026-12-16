@@ -1,4 +1,4 @@
-React bindings: a provider, hooks and a component over a `createIntl` instance. Works with React 18 and 19 and in any React framework; it is about 1.2 KB gzipped. `react` is an optional peer dependency. Guides: [React](Integrating-with-React), [React with Vite](Integrating-with-React-and-Vite).
+React bindings: a provider, hooks and a component over a `createIntl` instance. Works with React 18 and 19 and in any React framework; for its gzip size see the [README's size table](https://github.com/Kentakoong/typedintl/blob/main/README.md#subpath-exports). `react` is an optional peer dependency. Guides: [React](Integrating-with-React), [React with Vite](Integrating-with-React-and-Vite).
 
 ```tsx
 import {

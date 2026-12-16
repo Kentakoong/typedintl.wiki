@@ -6,8 +6,8 @@ import {
   formatError,
   formatFieldError,
   typedResolver,
-  applyApiErrorsRHF,
-  applyApiErrors,
+  applyRHFApiErrors,
+  applyTanStackApiErrors,
   tiError,
 } from "@typedintl/core/forms";
 ```
@@ -26,7 +26,7 @@ import {
 | `createFormErrorFormatter(t, options?)` | `(t, options?) => (error: unknown) => string`                              | A bound `formatError`.                                                                                                                                                                                     |
 | `encodeError(error)`                    | `(error: TypedIntlError) => string`                                        | Encode into a `\u001Eti:` string (params are JSON-normalized).                                                                                                                                             |
 | `decodeError(raw)`                      | `(raw: unknown) => TypedIntlError \| undefined`                            | Decode an encoded string; `undefined` for anything else.                                                                                                                                                   |
-| `tiError(code, params?)`                | `(code, params?) => TypedIntlError`                                        | Build an error against the registered catalog (the code is type-checked when a [`Register`](Core-Reference#types)ed instance exists) or a custom code. Alias: `typedIntlError`.                              |
+| `tiError(code, params?)`                | `(code, params?) => TypedIntlError`                                        | Build an error against the registered catalog (the code is type-checked when a [`Register`](Core-Reference#types)ed instance exists) or a custom code.                              |
 
 `FormTranslator` is a typedintl `t` function or any `(key, params?) => string`.
 
@@ -80,7 +80,7 @@ formatError(message, (key, params) => `${key} ${JSON.stringify(params)}`);
 | `typedResolver(schema, options?)`                | A resolver for `useForm({ resolver })` with no `@hookform/resolvers` dependency. Takes any Standard Schema v1 schema; `useForm` infers values from the schema input and `handleSubmit` values from its output. `options`: `IssueMapOptions` plus `t`. |
 | `formatFieldError(fieldError, t, options?)`      | Display message for an RHF `FieldError`, an encoded string or nothing (`""`).                                                                                                                                                                         |
 | `applyRHFError(setError, path, error, options?)` | Apply one typed or encoded error to RHF's `setError`. An empty `path` targets the root error.                                                                                                                                                         |
-| `applyApiErrorsRHF(setError, payload, options?)` | Apply an [API error payload](#api-error-payloads) to RHF through `setError`. Alias: `applyRHFApiErrors`.                                                                                                                                              |
+| `applyRHFApiErrors(setError, payload, options?)` | Apply an [API error payload](#api-error-payloads) to RHF through `setError`.                                                                                                                                              |
 
 `ApplyRHFErrorsOptions` extends `TypedResolverOptions` (`IssueMapOptions` plus `t`) with:
 
@@ -93,7 +93,7 @@ formatError(message, (key, params) => `${key} ${JSON.stringify(params)}`);
 import { useForm } from "react-hook-form";
 import { createIntl } from "@typedintl/core";
 import {
-  applyApiErrorsRHF,
+  applyRHFApiErrors,
   formatFieldError,
   typedResolver,
 } from "@typedintl/core/forms";
@@ -111,7 +111,7 @@ export function SignUp() {
   return (
     <form
       onSubmit={form.handleSubmit(() =>
-        applyApiErrorsRHF(
+        applyRHFApiErrors(
           form.setError,
           { fields: [{ path: "email", code: "taken" }] },
           { t: intl.t },
@@ -129,7 +129,7 @@ export function SignUp() {
 
 | Function                                    | Description                                                                                                                                                         |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `applyApiErrors(form, payload, options?)`   | Apply an API error payload to a TanStack Form through `setErrorMap`; returns the map applied. Alias: `applyTanStackApiErrors`. `options`: `fieldMap` and `channel`. |
+| `applyTanStackApiErrors(form, payload, options?)`   | Apply an API error payload to a TanStack Form through `setErrorMap`; returns the map applied. `options`: `fieldMap` and `channel`. |
 | `toServerValidateResult(payload, options?)` | Convert a payload to the `{ form?, fields }` map TanStack Start's `createServerValidate` expects (bracket-notation field names).                                    |
 
 | Option     | Type                       | Default      | Description                                     |

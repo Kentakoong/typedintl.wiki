@@ -237,7 +237,7 @@ export function goToCheckout(): never {
 
 ## `createProxy(i18n, options)`
 
-From `@typedintl/core/next`. Builds the Next.js `proxy.ts` (formerly `middleware.ts`) for localized routes, in every prefix mode (`"always"`, `"as-needed"`, `"never"`).
+From `@typedintl/core/providers/next/proxy`. Builds the Next.js `proxy.ts` (formerly `middleware.ts`) for localized routes, in every prefix mode (`"always"`, `"as-needed"`, `"never"`).
 
 A URL names its locale with a `/<locale>` prefix (`/de/kasse`) or with a pathname only that locale uses (`/kasse`). For any other URL (`/`, `/checkout`, and every URL in `"never"` mode) the locale is detected: the cookie, then `Accept-Language`, then the default locale. Then:
 
@@ -253,7 +253,7 @@ A redirect is permanent only when it depends on nothing but the URL and its targ
 
 ```ts
 // src/proxy.ts
-import { createProxy } from "@typedintl/core/next";
+import { createProxy } from "@typedintl/core/providers/next/proxy";
 import { i18n, routes } from "./i18n";
 
 export const proxy = createProxy(i18n, { routes });
@@ -268,7 +268,7 @@ export const config = { matcher: ["/((?!api|_next|.*\\..*).*)"] };
 
 ```ts
 // src/proxy-options.ts
-import { createProxy } from "@typedintl/core/next";
+import { createProxy } from "@typedintl/core/providers/next/proxy";
 import { defineLocalizedRoutes } from "@typedintl/core/seo";
 
 const routes = defineLocalizedRoutes({
@@ -290,7 +290,7 @@ export const proxy = createProxy(routes, {
 
 `i18n` is anything with `locales` and `defaultLocale`: pass the `defineI18n()` result (the documented form). `createProxy(routes, { routes })` also works, since the route table has both.
 
-The proxy takes any Fetch `Request` (`NextRequest` is one; its `nextUrl.pathname` is used when present, so a `basePath` is excluded from matching and added back to every URL it builds) and returns a plain `Response` carrying the headers Next.js reads (`x-middleware-rewrite`, `Location`, `Set-Cookie`, `Vary`), the same ones `NextResponse` sets. An invalid cookie name, path, domain or `maxAge` throws a `TypeError` when the cookie is written. `@typedintl/core/next` imports nothing from `next/server`, at runtime or in its types.
+The proxy takes any Fetch `Request` (`NextRequest` is one; its `nextUrl.pathname` is used when present, so a `basePath` is excluded from matching and added back to every URL it builds) and returns a plain `Response` carrying the headers Next.js reads (`x-middleware-rewrite`, `Location`, `Set-Cookie`, `Vary`), the same ones `NextResponse` sets. An invalid cookie name, path, domain or `maxAge` throws a `TypeError` when the cookie is written. `@typedintl/core/providers/next/proxy` imports nothing from `next/server`, at runtime or in its types.
 
 ## Also exported
 

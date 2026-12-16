@@ -287,7 +287,7 @@ import { apiErrors } from "@typedintl-examples/api-contract";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import {
-  applyApiErrorsRHF,
+  applyRHFApiErrors,
   createZodV4ErrorMap,
   formatFieldError,
   typedResolver,
@@ -318,7 +318,7 @@ export function SignUpForm() {
     }
     // Decode the problem, then hand codes and params to the form: they stay untranslated.
     const problem = await errors.parse(response);
-    applyApiErrorsRHF(
+    applyRHFApiErrors(
       form.setError,
       errors.toFormErrors(problem, { fields: ["email", "password"] }),
     );
@@ -350,7 +350,7 @@ export function SignUpForm() {
 
 - `createZodV4ErrorMap({ registry })` makes Zod produce encoded registry codes (`validation.min_length { min: 8 }`), and `typedResolver(schema)` stores them in form state. The same `errors.validation.*` messages serve client validation and server problems, so there is no separate `validation` namespace.
 - `api.ts` builds its responses with `createProblems(apiErrors)`: `problems.field("email", "auth.email_taken", { email })` is checked against the contract. Replace it with your `fetch`.
-- `errors.parse(response)` decodes any failure (a problem body, a network error, an unknown code) into one `Problem`, and `toFormErrors` hands codes and params to `applyApiErrorsRHF`: field errors land on their fields, the rest on `root.serverError`.
+- `errors.parse(response)` decodes any failure (a problem body, a network error, an unknown code) into one `Problem`, and `toFormErrors` hands codes and params to `applyRHFApiErrors`: field errors land on their fields, the rest on `root.serverError`.
 - Everything stays untranslated in form state. `formatFieldError(error, errors.t)` translates at render time and `useErrorClient()` re-renders on a locale change, so errors already on screen switch language without a new request.
 
 ```ts

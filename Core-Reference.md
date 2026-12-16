@@ -3,15 +3,19 @@ The core entry point: create an isolated, typed translation instance. It has no 
 ```ts
 import {
   composeCatalogs,
+  catalogFromGlob,
   createIntl,
-  createTestIntl,
   defineI18n,
   glob,
+  lazyMessages,
+  messagesOf,
   msg,
   simpleSyntax,
+  trustedCatalog,
   variableList,
   TYPEDINTL_VERSION,
   type AssertLocales,
+  type IntlOf,
   type LocaleOf,
   type LocaleShape,
 } from "@typedintl/core";
@@ -22,15 +26,20 @@ import { defineConfig } from "@typedintl/core/config";
 | ------------------------------------------ | ------------------------- | ------------------------------------------------------------------- |
 | [`defineI18n`](#definei18noptions)         | function                  | The app's i18n object: instance, locales, `forLocale`, `ready()`.   |
 | [`glob`](#globmodules-options)             | function                  | Load catalogs from a bundler glob by `{locale}/{namespace}`.        |
+| `catalogFromGlob(modules, { pattern, locale })` | function             | Merge one locale of an eager bundler glob into a catalog, so each locale can be its own chunk. |
+| `lazyMessages<typeof en>()`                | function                  | `defineI18n`'s `messages` that types `t()` with the default catalog without bundling it; the default locale then loads through `load`. See [Split namespaces](Split-Namespaces-Reference). |
 | [`defineConfig`](#typedintlconfig)         | function                  | `typedintl.config.ts`, shared by the app and the CLI.               |
 | [`createIntl`](#createintloptions)         | function                  | Create an `IntlInstance`.                                           |
-| [`createTestIntl`](#createtestintloptions) | function                  | `createIntl` with defaults that records missing-translation events. |
 | [`msg`](#msg)                              | function                  | A JSON-serializable message descriptor.                             |
+| `messagesOf(t)`                            | function                  | A property-access view of a translator: `m.home.title()`, `m.status(404)`. Each message is typed once, so large catalogs type-check faster than with `t()` calls. |
+| `trustedCatalog(catalog)`                  | function                  | Mark a catalog whose keys a build tool verified, so loading it skips the unsafe-key scan. Also exported alone from `@typedintl/core/trust`. See [Organizing translations](Organizing-Translations). |
 | [`composeCatalogs`](#composecatalogs)      | function                  | Deep-merge catalog fragments with a precise merged type.            |
 | [`variableList`](#variablelist)            | function                  | Let a translation have a different number of list entries.          |
 | `simpleSyntax`                             | `SyntaxAdapter<"simple">` | The default syntax: `{name}` placeholders and `<tag>` rich text.    |
 | `TYPEDINTL_VERSION`                        | `string`                  | The installed library version.                                      |
-| [Types](#types)                            | types                     | `LocaleShape`, `Register`, `IntlInstance`, `TranslationFn`, ...     |
+| [Types](#types)                            | types                     | `LocaleShape`, `Register`, `IntlInstance`, `IntlOf`, `TranslationFn`, ... |
+
+Test helpers (`createTestIntl`, the translation and hook mocks) are in `@typedintl/core/testing`. See [Testing](Testing).
 
 ## `defineI18n(options)`
 
@@ -50,7 +59,7 @@ export type Locale = LocaleOf<typeof i18n>; // "en" | "de"
 | ---------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `config`                                             | none                          | The object from `typedintl.config.ts`: `locales`, `defaultLocale`, `syntax`, `catalogs`, `lazy`.                                                                                                                         |
 | `locales`, `defaultLocale`                           | `["en", ...load keys]`, first | Inline alternatives when there is no `config`.                                                                                                                                                                           |
-| `syntax`                                             | `"simple"`                    | A `SyntaxAdapter`: `icuSyntax`, `createICURuntimeSyntax({ compiled })` or `i18nextSyntax()`. Only the simple syntax is built in. Required (with a matching id) when `config.syntax` is `"icu"` or `"i18next"`.           |
+| `syntax`                                             | `"simple"`                    | A `SyntaxAdapter`: `icuSyntax`, `createICURuntimeSyntax({ compiled })` or `i18nextSyntax`. Only the simple syntax is built in. Required (with a matching id) when `config.syntax` is `"icu"` or `"i18next"`.           |
 | `errors`                                             | none                          | `bindErrors(registry, options?)` from `@typedintl/core/errors`: checks `messages.errors` (or the section named by its `namespace`) against the registry, with the instance's syntax, and adds `errors` (below).                |
 | `messages`                                           | required                      | The default-locale catalog (`as const`, or a module namespace). It types every `t()`.                                                                                                                                    |
 | `load`                                               | none                          | Other locales: `glob(import.meta.glob(...))`, a map `{ de }` (eager) or `{ de: () => import(...) }` (lazy), or `(locale, namespace?) => catalog`. Eager map catalogs are checked against `LocaleShape<typeof messages>`. |
@@ -69,7 +78,6 @@ The returned object:
 | `forLocale(locale)` | An immutable instance fixed to `locale`, cached per locale, for servers and emails. Its `setLocale` rejects. It shares catalogs with `intl`, so a lazy locale renders the default until loaded (development warns): use `preload` for lazy locales. Throws for an unsupported locale. With `errors`, it has an `errors` client in that locale.                                |
 | `preload(locale, options?)` | `await i18n.preload(locale)` loads the locale's catalog (a no-op when bundled or loaded) and resolves to `forLocale(locale)`. The Hono and TanStack Start presets do this per request. With a split source, `{ namespaces }` loads those namespaces too ([Split namespaces](Split-Namespaces-Reference)).                                                                                                                                                                                        |
 | `ready()`           | SPA bootstrap: the stored locale, else the best match for `navigator.languages`, else the default; activates it, then persists every change and keeps `<html lang>` in sync. Resolves once active (immediately outside the browser). Idempotent. If the initial locale fails to load it reports through `onLoadError`, keeps the default and resolves; the next call retries. |
-
 | `errors` | With the `errors` option: an [error client](Errors-Reference) bound to `intl` (`parse`, `message`, `present`, `toFormErrors`, ...). Pass the whole object to `createProblems(registry, { localize: i18n })` to localize problem responses on a server. |
 
 A key of a `load` map that is not in `config.locales` is ignored, with a warning in development.
@@ -205,6 +213,7 @@ An `IntlInstance` or `TranslationFn` over a wider catalog is assignable to one o
 | `t.map(key \| selector, (item, i) => R)`   | Map an array of message objects; `item` has one formatter per field. Returns `readonly R[]`.                     |
 | `t.match(key \| selector, value, params?)` | Translate the entry of a flat object selected by `value`, such as an HTTP status.                                |
 | `t.scope(namespace)`                       | A `t` whose keys are relative to `namespace` (a catalog object path).                                            |
+| `t.has(key)`                               | Whether a string message exists at `key`, relative to the translator's namespace, in the active locale or its fallback chain. Does not format and does not call `onMissing`. A `true` answer narrows a runtime `key` to the translator's keys, so `t(key)` needs no cast. |
 
 When the message has tags (`<b>...</b>`), each tag name is a required renderer param. If every renderer returns a string the result is a string; otherwise it is a list of parts (and a `ReactNode` through the React providers). See [Message syntax](Message-Syntax#rich-text).
 
@@ -230,23 +239,6 @@ t.map("people", (person) => `${person.name()} (${person.role()})`); // ["Ada (En
 t.scope("nav")("home"); // "Home"
 intl.has("nav.home"); // true
 ```
-
-## `createTestIntl(options?)`
-
-```typescript
-function createTestIntl(options?: TestIntlOptions): IntlInstance<...> & { readonly missing: MissingTranslationEvent[] };
-```
-
-Like `createIntl`, with every option optional and an added `missing` array that records every missing-translation event.
-
-| Option                                        | Default                             | Description                                |
-| --------------------------------------------- | ----------------------------------- | ------------------------------------------ |
-| `locales`                                     | `{ en: {} }`                        | Catalogs.                                  |
-| `defaultLocale`                               | first key of `locales`, else `"en"` | Initial locale.                            |
-| `fallbackLocale`, `syntax`, `load`, `missing` | as `createIntl`                     | See [`createIntl`](#createintloptions).    |
-| `onMissing`                                   | none                                | Called in addition to recording the event. |
-
-See [Testing](Testing).
 
 ## `msg`
 
@@ -310,12 +302,13 @@ const variableList: (items: readonly string[]) => VariableList;
 | Type                                                                                                                                                                                 | Description                                                                                                                                                                                                               |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `LocaleShape<T>`                                                                                                                                                                     | The shape a translation must have to match the default catalog `T`: same keys, any strings, same tuple lengths (except `VariableList`s). In an i18next plural group (`item_one`, `item_other`) only `_other` is required. |
-| `Register`                                                                                                                                                                           | Open interface you augment with `{ intl: typeof intl }` to type the unbound React hooks, `T`, Next's `getTranslations`, `createErrorResolver` and `tiError`. See [Type safety](Type-Safety).                              |
+| `Register`                                                                                                                                                                           | Open interface you augment with `{ intl: typeof intl }` to type the unbound React hooks, `T`, Next's `getTranslations`, `createErrorResolver` and `tiError`. Two optional members: `maxDepth` (a number, default `8`) raises how many levels of nesting key, scope and selector types expand, for catalogs keyed by deep folder paths (set it no higher than the deepest key needs: a deeper limit costs type-checking time); `syntax` (such as `"icu"`) names the message syntax when no single instance is registered, as in a monorepo of several apps, so `formErrors<Catalog>()` and `useTranslations<Catalog>` type ICU params without a syntax argument. See [Type safety](Type-Safety). |
 | `RegisteredCatalog`, `RegisteredLocale`, `RegisteredSyntax`                                                                                                                          | Catalog, locale union and syntax id of the registered instance (fallbacks when nothing is registered).                                                                                                                    |
 | `IntlInstance<TCatalog, TLocale, TSyntaxId>`                                                                                                                                         | What `createIntl` returns.                                                                                                                                                                                                |
+| `IntlOf<TCatalog, TLocale = RegisteredLocale, TSyntaxId = RegisteredSyntax>`                                                                                                         | An instance over the catalog `TCatalog`, with the registered locale and syntax by default: the type shared code takes. See [Type safety](Type-Safety#catalogs-that-mount-other-catalogs).                               |
 | `TranslationFn<TCatalog, TSyntaxId, TRich>`                                                                                                                                          | The type of `t`. `TRich` replaces the rich-text part list in the return type (React uses `ReactNode`).                                                                                                                    |
-| `CreateIntlOptions`, `TestIntlOptions`                                                                                                                                               | Option types.                                                                                                                                                                                                             |
-| `KeyPaths`, `LeafPaths`, `ListPaths`, `MapPaths`, `ArrayMapPaths`, `ScopePaths`, `LookupPath`                                                                                        | Dotted-path unions of a catalog (string keys, arrays, flat maps, arrays of objects, scopes) and the value at a path. Nesting deeper than 8 levels is not typed.                                                           |
+| `CreateIntlOptions`                                                                                                                                                                  | Option types.                                                                                                                                                                                                             |
+| `KeyPaths`, `LeafPaths`, `ListPaths`, `MapPaths`, `ArrayMapPaths`, `ScopePaths`, `LookupPath`                                                                                        | Dotted-path unions of a catalog (string keys, arrays, flat maps, arrays of objects, scopes) and the value at a path. Nesting deeper than 8 levels (or `Register["maxDepth"]`) is not typed.                                                           |
 | `KeyParams<TCatalog, TSyntaxId, TPath>`                                                                                                                                              | The params object of the message at `TPath`.                                                                                                                                                                              |
 | `ParamsArgs`, `ExactParamsArgs`, `UnknownParam`                                                                                                                                      | Rest-argument tuples for params, and the marker type shown for an unknown param key.                                                                                                                                      |
 | `SyntaxAdapter`, `FormatContext`, `SyntaxId`, `SyntaxParamMap`, `SyntaxKeyMap`, `InferSyntaxParams`, `ParseSimpleParams`                                                             | The extension points for [custom syntaxes](Message-Syntax#writing-your-own-syntax).                                                                                                                                       |

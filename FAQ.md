@@ -24,7 +24,7 @@ Because a missing message at runtime means the catalog and the code drifted, and
 
 ### How deep can keys nest?
 
-Eight levels are typed. Below that, the key union contains a visible `[typedintl] nesting deeper than 8 levels is not typed` marker instead of silently losing keys. Most catalogs stay within three or four levels. See [Troubleshooting](Troubleshooting#nesting-deeper-than-8-levels-is-not-typed).
+Eight levels are typed by default (`maxDepth` in [`Register`](Core-Reference#types) raises it). Below that, the key union contains a visible `[typedintl] nesting deeper than 8 levels is not typed` marker instead of silently losing keys. Most catalogs stay within three or four levels. See [Troubleshooting](Troubleshooting#nesting-deeper-than-8-levels-is-not-typed).
 
 ### Can I build keys dynamically?
 
@@ -32,13 +32,13 @@ Yes, with a cast or by narrowing to a union of literal keys (``t(`language.${loc
 
 ### Is it ESM only?
 
-Yes. There is no CommonJS build. Use `"type": "module"` or a bundler. Node 22.12 or newer is required. See the decision record.
+Yes: the packages ship ESM only, with no CommonJS build. Node 22.12 or newer is required, and on those versions CommonJS code can still `require()` every entry point, because Node loads ES modules through `require()` (the release checks test this for every subpath). In ESM code, use `"type": "module"` or a bundler.
 
 ## Size and performance
 
 ### How big is it?
 
-The core `createIntl` is about 3.3 KB gzipped, and every feature is a separate subpath import that you only pay for when you import it. Examples: the React bindings add about 1.2 KB, the ICU syntax with its parser about 11.5 KB, the precompiled ICU runtime (no parser) about 3.4 KB. The full table is in the [README](https://github.com/Kentakoong/typedintl/blob/main/README.md#subpath-exports), and CI enforces a budget per entry with `pnpm check:sizes`.
+Every feature is a separate subpath import that you only pay for when you import it: the core `createIntl` is a few kilobytes gzipped, the React bindings add little on top, and the ICU syntax costs most with its parser and much less precompiled. The measured size of every entry is in the [README](https://github.com/Kentakoong/typedintl/blob/main/README.md#subpath-exports), and CI enforces a budget per entry with `pnpm check:sizes`.
 
 ### Is ICU too heavy for the browser?
 

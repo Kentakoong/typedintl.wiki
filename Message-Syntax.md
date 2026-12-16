@@ -1,10 +1,12 @@
 A syntax adapter decides how a catalog string is formatted and, at the type level, which parameters a message requires. You pick one per instance with the `syntax` option.
 
-| Syntax  | Import                     | Placeholders                 | Plurals                                                         | Rich text         | Size (gzip)                                                |
-| ------- | -------------------------- | ---------------------------- | --------------------------------------------------------------- | ----------------- | ---------------------------------------------------------- |
-| simple  | `@typedintl/core` (default)      | `{name}`                     | Separate keys, chosen by you                                    | `<tag>text</tag>` | in the core                                                |
-| ICU     | `@typedintl/core/syntax/icu`     | `{name}`, `{n, number}`, ... | `{n, plural, one {...} other {...}}`, `select`, `selectordinal` | `<tag>text</tag>` | 11.5 KB (3.4 KB [precompiled](#precompiling-icu-messages)) |
-| i18next | `@typedintl/core/syntax/i18next` | `{{name}}`                   | `item_one`, `item_other` keys selected by `count`               | none              | 1.1 KB                                                     |
+| Syntax  | Import                     | Placeholders                 | Plurals                                                         | Rich text         |
+| ------- | -------------------------- | ---------------------------- | --------------------------------------------------------------- | ----------------- |
+| simple  | `@typedintl/core` (default)      | `{name}`                     | Separate keys, chosen by you                                    | `<tag>text</tag>` |
+| ICU     | `@typedintl/core/syntax/icu`     | `{name}`, `{n, number}`, ... | `{n, plural, one {...} other {...}}`, `select`, `selectordinal` | `<tag>text</tag>` |
+| i18next | `@typedintl/core/syntax/i18next` | `{{name}}`                   | `item_one`, `item_other` keys selected by `count`               | none              |
+
+Gzip sizes per entry are in the [README's subpath table](https://github.com/Kentakoong/typedintl/blob/main/README.md#subpath-exports).
 
 Choose **simple** for apps with little grammar, **ICU** when you need plurals, gender selection, numbers or dates inside messages (the standard that translation tools understand), and **i18next** when you are migrating an i18next catalog and want to keep its files as they are.
 
@@ -93,7 +95,7 @@ const intl = createIntl({
 intl.t("inbox", { count: 0 }); // "No messages"
 intl.t("rank", { place: 2 }); // "You finished 2nd"
 intl.t("invite", { gender: "female" });
-intl.t("total", { amount: 1999.5 }); // "Total: EUR 1,999.50" (the exact text depends on the runtime's CLDR data)
+intl.t("total", { amount: 1999.5 }); // "Total: €1,999.50" (the exact text depends on the runtime's CLDR data)
 intl.t("due", { when: new Date("2026-01-31T00:00:00Z") });
 // @ts-expect-error count is a number
 intl.t("inbox", { count: "many" });
@@ -102,7 +104,7 @@ intl.t("inbox", { count: "many" });
 Behavior to know about:
 
 - **Builtin styles.** `number`: `integer`, `percent`, `decimal`, `scientific`, `compact`, and number skeletons. `date` and `time`: `short`, `medium`, `long`, `full`. Add your own through `styles.number`, `styles.date` and `styles.time`.
-- **`#`** inside a plural branch is the (offset-adjusted) number, formatted for the locale. Inside a `select` nested in a plural it is literal text, as in formatjs.
+- **`#`** inside a plural branch is the (offset-adjusted) number, formatted for the locale. Inside a `select` nested in a plural it stays a literal `#`, as in FormatJS (ICU4J prints the number there): `{n, plural, other {{g, select, other {# items}}}}` renders `# items`. Move the `#` out of the `select`, or pass the number as its own argument (`{n, number}`), to print it.
 - **Quoting.** An apostrophe quotes `{`, `}`, `<` and `>` (and `#` inside a plural branch). Write `''` for a literal apostrophe.
 - **Time zone.** Dates and times use the host's time zone unless you set one: `createICUSyntax({ timeZone: "UTC" })` for the adapter, or `createIntl({ timeZone })` / `defineI18n({ timeZone })` per instance, which wins. A named style with its own `timeZone` keeps it. Set one on servers so the server and the browser render the same text.
 - **BigInt.** A `bigint` param is formatted exactly, with no rounding past 2^53.
@@ -112,7 +114,7 @@ Behavior to know about:
 
 ### Precompiling ICU messages
 
-Most of `@typedintl/core/syntax/icu` is the ICU message parser (about 8 of its 11.5 KB gzip). If your catalogs are known at build time, parse them during the build and ship only the evaluator.
+Most of `@typedintl/core/syntax/icu` is the ICU message parser (compare `syntax/icu` and `syntax/icu/runtime` in the [README's size table](https://github.com/Kentakoong/typedintl/blob/main/README.md#subpath-exports)). If your catalogs are known at build time, parse them during the build and ship only the evaluator.
 
 **With a bundler, use the build plugin.** Your code keeps `icuSyntax` from `@typedintl/core/syntax/icu`. Nothing is generated or committed:
 
@@ -171,7 +173,7 @@ export const compiled: ICUCompiledMessages = {
 ```ts
 // src/i18n/intl.ts
 import { createIntl } from "@typedintl/core";
-import { createICURuntimeSyntax } from "@typedintl/core/syntax/icu/runtime"; // 3.4 KB gzip
+import { createICURuntimeSyntax } from "@typedintl/core/syntax/icu/runtime"; // no ICU parser
 import { compiled } from "./icu.compiled.js";
 
 const en = {
@@ -262,7 +264,7 @@ Translators should receive the whole message so they can add the categories thei
 
 ## i18next syntax
 
-`i18nextSyntax()` formats `{{name}}` placeholders and picks plural variants by a numeric `count` parameter using `Intl.PluralRules`: `key_zero` (only for `0`, if present), then `key_one`, `key_two`, `key_few`, `key_many`, `key_other`, falling back to `key_other`.
+`i18nextSyntax` formats `{{name}}` placeholders and picks plural variants by a numeric `count` parameter using `Intl.PluralRules`: `key_zero` (only for `0`, if present), then `key_one`, `key_two`, `key_few`, `key_many`, `key_other`, falling back to `key_other`.
 
 The base key is typed as a virtual key: with `item_one` and `item_other` in the catalog you call `t("item", { count })`, and `has("item")` is `true`. The individual `item_one` keys remain callable too. Ordinal keys (`place_ordinal_one`, `place_ordinal_two`, `place_ordinal_few`, `place_ordinal_other`) are selected with `ordinal: true`.
 
@@ -287,7 +289,7 @@ const en = {
 const intl = createIntl({
   defaultLocale: "en",
   locales: { en },
-  syntax: i18nextSyntax(),
+  syntax: i18nextSyntax,
   timeZone: "UTC",
 });
 

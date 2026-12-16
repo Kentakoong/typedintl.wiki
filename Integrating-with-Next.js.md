@@ -168,7 +168,7 @@ Both Server and Client Components import this module. The package resolves `@typ
 
 ```ts
 // src/proxy.ts
-import { createProxy } from "@typedintl/core/next";
+import { createProxy } from "@typedintl/core/providers/next/proxy";
 import { i18n, routes } from "./i18n";
 
 // Next.js 16 calls this file `proxy.ts` (`middleware.ts` before). It rewrites `/de/kasse` to the
@@ -183,7 +183,7 @@ export const config = {
 };
 ```
 
-`createProxy` from `@typedintl/core/next` builds the whole proxy from the route table, in every prefix mode. Its options are `routes` (required), `cookie` (a name, or [`SetLocaleCookieOptions`](Server-Reference#setlocalecookieoptions) such as `{ name: "locale", domain: ".example.com", maxAge }`; `false` disables it) and `localeDetection` (`false` serves URLs without a locale in the default locale). Its behavior:
+`createProxy` from `@typedintl/core/providers/next/proxy` builds the whole proxy from the route table, in every prefix mode. Its options are `routes` (required), `cookie` (a name, or [`SetLocaleCookieOptions`](Server-Reference#setlocalecookieoptions) such as `{ name: "locale", domain: ".example.com", maxAge }`; `false` disables it) and `localeDetection` (`false` serves URLs without a locale in the default locale). Its behavior:
 
 - A URL that names its locale (`/de/kasse`) is rewritten to the internal route. `/de/kasse` becomes `/de/checkout`, because there is no `app/[locale]/kasse` folder. Passing such a URL through unchanged would 404. If the `locale` cookie holds another locale, the response sets it to `de`, so a visitor who follows a German link keeps German.
 - The internal slug under a locale (`/de/checkout`) is redirected with a 308 to its public URL (`/de/kasse`), so a page has one canonical URL. `/de/kasse` is already public, so it is rewritten and there is no loop.
@@ -574,7 +574,7 @@ export type Locale = LocaleOf<typeof i18n>;
 
 ```ts
 // src/proxy.no-prefix.ts
-import { createProxy } from "@typedintl/core/next";
+import { createProxy } from "@typedintl/core/providers/next/proxy";
 import { i18n, routes } from "./i18n/index.no-prefix";
 
 // `/checkout` is rewritten to `[locale]/checkout` for the detected locale, with

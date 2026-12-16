@@ -259,7 +259,7 @@ export function rejectTakenEmail(email: string): never {
 }
 ```
 
-- **The form maps it to the field.** The response is `422 validation.failed` with `errors[]`, the same shape as a schema failure, so `errorClient.toFormErrors(problem)` and `applyApiErrorsRHF` (see [Forms](#forms)) put "taken@example.com is already registered." under the email input, next to the client-side checks. A top-level problem has no field: the form can only show it as a banner, away from the input the user has to change.
+- **The form maps it to the field.** The response is `422 validation.failed` with `errors[]`, the same shape as a schema failure, so `errorClient.toFormErrors(problem)` and `applyRHFApiErrors` (see [Forms](#forms)) put "taken@example.com is already registered." under the email input, next to the client-side checks. A top-level problem has no field: the form can only show it as a banner, away from the input the user has to change.
 - **No duplicate banner.** `validation.failed` has the `form` surface and a generic message ("Some fields need attention."), and its field errors carry the specific copy. A form that shows field errors does not also need a banner, so the user sees the reason once, where it applies.
 - **The code keeps its own status.** `auth.email_taken` can still declare `status: 409` and `surface: "field"` in the registry; the HTTP status of the response is the one of `validation.failed` (422), and the code inside `errors[]` stays typed with its params.
 
@@ -414,7 +414,7 @@ The client code is only bundled when you pass `errors`, so apps without an error
 ```ts
 // client/signup.ts
 import {
-  applyApiErrorsRHF,
+  applyRHFApiErrors,
   createZodV4ErrorMap,
   formatFieldError,
   tiError,
@@ -441,7 +441,7 @@ export async function submit(
   setError: RHFSetErrorFn,
 ): Promise<void> {
   const problem = await errorClient.parse(response);
-  applyApiErrorsRHF(
+  applyRHFApiErrors(
     setError,
     errorClient.toFormErrors(problem, { fields: ["email", "password"] }),
   );
