@@ -30,6 +30,16 @@ import {
 
 `FormTranslator` is a typedintl `t` function or any `(key, params?) => string`.
 
+**`formErrors<Catalog>()`** returns an encoder typed by a catalog or one namespace of it: `error(code, params?)` encodes a code with its message's params, `error.rendered(code, shape)` declares a code the display renders from typed values (spread `.render(fn)` into the formatter's `render` option), and `error.raw(code, values)` encodes untyped values. The result is a string a schema takes as its message:
+
+```ts nocheck
+const error = formErrors<LookupPath<CatalogContract, "error.form">>();
+const schema = z.object({ phone: z.string().min(1, error("required")) });
+const format = createFormErrorFormatter(t, { namespace: "error.form" });
+```
+
+[`typedintl check`](CLI-Reference#rules) counts every code passed to an encoder as a use of its full key (`error.form.required` above), so form codes need no `ignoreUnused` entry. It reads the prefix from the type argument: `LookupPath<Catalog, "error.form">`, `Catalog["error"]["form"]`, `typeof en.signup`, or a type alias of one of them in the same file.
+
 **`IssueMapOptions`** (also the base of the other option types):
 
 | Option      | Type                       | Default        | Description                                                                                                                                                      |
