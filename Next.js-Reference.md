@@ -196,7 +196,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
 
 ## Localized navigation
 
-`createNextIntl` builds these from `routes`; `createLocalizedNavigation(routesOrConfig, adapter?)` creates the same helpers directly from a `defineLocalizedRoutes` result (or its config) when you do not need the rest. The standalone `Link` export localizes without a route table: it prefixes a root-relative `href` with `/<locale>`, and adds no prefix when the locale (from `props.locale` or the request) is not a plain path segment (letters and digits in `-` or `_` separated subtags), so a request locale such as `/evil.example` cannot turn `/about` into `//evil.example/about`.
+`createNextIntl` builds these from `routes`; `createLocalizedNavigation(routesOrConfig, adapter?)` creates the same helpers directly from a `defineLocalizedRoutes` result (or its config) when you do not need the rest. The standalone `Link` export localizes without a route table: it prefixes a root-relative `href` with `/<locale>`, and adds no prefix when the locale (from `props.locale` or the request) is not a plain path segment (only ASCII letters, digits, `-` and `_`), so a request locale such as `/evil.example` cannot turn `/about` into `//evil.example/about`.
 
 ### `Link`
 
