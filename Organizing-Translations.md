@@ -287,6 +287,10 @@ intl.t("common.save");
 
 In a real project each fragment lives in its feature folder (`src/features/cart/messages.en.ts`). Keep the top-level keys disjoint, because a later fragment replaces an earlier one at the same key. The CLI reads `composeCatalogs(a, b)` when `a` and `b` are variables of the same file.
 
+### Sharing a catalog between packages
+
+A shared package can ship its own catalog and let each app mount it at the same paths. The app's instance (over the wider catalog) is assignable to the shared code's type (over the narrower one), also through a generic receiver, so the shared code needs no cast. The reverse is refused. See [Type safety](Type-Safety#catalogs-that-mount-other-catalogs).
+
 ## Keeping locales in parity
 
 Parity means every locale has the same keys and messages with the same placeholders. typedintl gives you two layers, and you should use both:

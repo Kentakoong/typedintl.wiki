@@ -147,6 +147,26 @@ routes.withLocale("/users/[id]", "de", {});
 
 See [Locale detection and routing](Locale-Detection-and-Routing#typed-routes).
 
+## Catalogs that mount other catalogs
+
+A translator or instance over a wider catalog is assignable to one over a narrower catalog. This is the case for an app whose catalog mounts a shared package's catalog: shared code takes any app's instance and uses only the shared part, with no cast. It works through a generic receiver too:
+
+```ts
+import type { IntlInstance } from "@typedintl/core";
+
+const shared = { ui: { errors: { quota: "Out of quota" } } } as const;
+type Shared = typeof shared;
+
+type SharedIntl = Pick<IntlInstance<Shared, "en" | "th", "icu">, "getLocale" | "has" | "t">;
+
+// Takes any instance whose catalog mounts `Shared`, and uses only that part. No cast.
+const sharedIntl = <C extends Shared>(
+  intl: Pick<IntlInstance<C, "en" | "th", "icu">, "getLocale" | "has" | "t">,
+): SharedIntl => intl;
+```
+
+The reverse is refused: an instance over the narrower catalog cannot stand in for the wider one. Catalogs that are not subtypes of each other are not assignable either, and neither is a catalog that has other params at a shared key. `TranslationFn` is covariant in its catalog, so the check compares the two catalogs once instead of every overload.
+
 ## Where the types stop
 
 - **Nesting deeper than 8 segments** is not typed. See [Organizing translations](Organizing-Translations#nesting-and-key-depth).

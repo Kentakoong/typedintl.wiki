@@ -222,6 +222,42 @@ it("is deterministic", () => {
 });
 ```
 
+## Mocking the hooks
+
+When a test replaces your app's hooks with `vi.mock`, `@typedintl/core/testing` builds typed stand-ins. By default a key echoes its path, relative to the hook's namespace.
+
+```ts
+import {
+  createUseLocaleMock,
+  createUseTranslationsMock,
+} from "@typedintl/core/testing";
+
+vi.mock(import("@/i18n/adapter"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useTranslations: createUseTranslationsMock({ values: "echo" }),
+  useLocale: createUseLocaleMock("en"),
+}));
+```
+
+`createUseTranslationsMock` takes the hook's type from where the mock goes: the `useTranslations` of a `vi.mock` factory, or an annotated variable. It does not infer a catalog through the real hook's overloads, which keeps type-checking of large test suites cheap. The constraint is `TranslationsHookShape`, so a place that is not a translations hook is still an error.
+
+```ts
+import { createUseTranslationsMock } from "@typedintl/core/testing";
+
+const useTranslations: typeof import("@/i18n/adapter").useTranslations =
+  createUseTranslationsMock();
+```
+
+With no hook to read from, the type is `TranslationsHookMock<unknown>`. To type the mock by a catalog, pass type arguments. An `intl` option answers with the real messages of an instance over the same catalog:
+
+```ts
+const useTranslations = createUseTranslationsMock<Catalog, "icu", ReactNode>({
+  intl: intl.forLocale("en"),
+});
+```
+
+Fixtures go in `messages` (keyed relative to the namespace), and `syntax: icuSyntax` formats ICU fixtures. `createTypedTranslationMock<Catalog>()` gives a single typed translator, and `createTranslationMock()` an untyped one.
+
 ## Testing server code
 
 Locale detection takes a standard `Request`, so no HTTP server is needed:

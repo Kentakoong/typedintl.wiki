@@ -189,6 +189,8 @@ What `createIntl` returns. All members are bound arrow functions or properties, 
 | `getSnapshot()`                     | `() => number`                                           | Version counter for `useSyncExternalStore`: increases whenever anything visible to `t()` changes.                                                                                                                                                                                                                      |
 | `subscribe(listener)`               | `(listener: (locale: TLocale) => void) => () => void`    | Listen for changes; returns an unsubscribe function. Stable identity, so `useSyncExternalStore(intl.subscribe, intl.getSnapshot)` works.                                                                                                                                                                               |
 
+An `IntlInstance` or `TranslationFn` over a wider catalog is assignable to one over a narrower catalog (`TranslationFn` is covariant in its catalog), also through a generic receiver. The reverse is refused. See [Type safety](Type-Safety#catalogs-that-mount-other-catalogs).
+
 ## The `t` function
 
 `t` is a typed, never-throwing function. Params are exact: a missing, extra or wrongly typed param is a compile error.

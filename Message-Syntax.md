@@ -254,7 +254,7 @@ Languages have different plural categories, and the message must supply the ones
 
 The list depends on your runtime's CLDR version (`new Intl.PluralRules("fr").resolvedOptions().pluralCategories` shows it). `other` is required in every ICU `plural` and `select`. `=0`, `=1` exact matches are checked before categories, so `=0 {Empty}` works in every language.
 
-- **ICU:** write all of a locale's categories in that locale's message, as in the Polish example in [Organizing translations](Organizing-Translations#plurals-and-selects). The `plural-completeness` rule of `typedintl check` reports a missing category for each locale ([CLI](CLI-Reference#rules)). A catalog entry that only defines `one` and `other` for French is flagged for `many`.
+- **ICU:** write all of a locale's categories in that locale's message, as in the Polish example in [Organizing translations](Organizing-Translations#plurals-and-selects). The `plural-completeness` rule of `typedintl check` reports a missing category for each locale ([CLI](CLI-Reference#rules)). A catalog entry that only defines `one` and `other` for French is flagged for `many`. A category that your `=N` branches make unreachable is not required: English `one` is covered by `=1`, Arabic `zero` by `=0`. French `one` (also 0 and 1.5) and Russian `one` (1, 21, 31, …) are not covered by `=1`, so they are still reported.
 - **i18next:** provide one key per category (`item_one`, `item_few`, `item_many`, `item_other`). The adapter selects by `Intl.PluralRules`, falling back to `_other`.
 - **Simple:** no plural logic. Choose the variant in code with `t.match`, as shown in [Simple syntax](#simple-syntax), or move to ICU.
 

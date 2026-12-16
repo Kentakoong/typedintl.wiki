@@ -38,7 +38,7 @@ const schema = z.object({ phone: z.string().min(1, error("required")) });
 const format = createFormErrorFormatter(t, { namespace: "error.form" });
 ```
 
-[`typedintl check`](CLI-Reference#rules) counts every code passed to an encoder as a use of its full key (`error.form.required` above), so form codes need no `ignoreUnused` entry. It reads the prefix from the type argument: `LookupPath<Catalog, "error.form">`, `Catalog["error"]["form"]`, `typeof en.signup`, or a type alias of one of them in the same file.
+[`typedintl check`](CLI-Reference#rules) counts every code passed to an encoder as a use of its full key (`error.form.required` above), so form codes need no `ignoreUnused` entry. It reads the prefix from the type argument: `LookupPath<Catalog, "error.form">`, `Catalog["error"]["form"]`, `typeof en.signup`, or a type alias of one of them in the same file. It also follows a code kept in a `const` string another file exports (`error(REASON)`), and an encoder passed to a named function (`photoErrors(createError, "photo")`): the codes the function passes to that parameter count as used in the namespace of every encoder its callers pass. See [CLI reference](CLI-Reference#rules) for the limits.
 
 **`IssueMapOptions`** (also the base of the other option types):
 
