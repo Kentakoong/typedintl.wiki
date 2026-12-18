@@ -238,13 +238,22 @@ it("is deterministic", () => {
 
 When a test replaces your app's hooks with `vi.mock`, `@typedintl/core/testing` builds typed stand-ins. By default a key echoes its path, relative to the hook's namespace.
 
-```ts
+```ts group="mocks"
+// i18n/adapter.ts
+import { defineI18n } from "@typedintl/core/providers/react";
+
+export const { useTranslations, useLocale } = defineI18n({
+  messages: { hello: "Hello, {name}!" },
+});
+
+// hooks.test.ts
+import { vi } from "vitest";
 import {
   createUseLocaleMock,
   createUseTranslationsMock,
 } from "@typedintl/core/testing";
 
-vi.mock(import("@/i18n/adapter"), async (importOriginal) => ({
+vi.mock(import("./i18n/adapter"), async (importOriginal) => ({
   ...(await importOriginal()),
   useTranslations: createUseTranslationsMock({ values: "echo" }),
   useLocale: createUseLocaleMock("en"),
@@ -253,16 +262,25 @@ vi.mock(import("@/i18n/adapter"), async (importOriginal) => ({
 
 `createUseTranslationsMock` takes the hook's type from where the mock goes: the `useTranslations` of a `vi.mock` factory, or an annotated variable. It does not infer a catalog through the real hook's overloads, which keeps type-checking of large test suites cheap. The constraint is `TranslationsHookShape`, so a place that is not a translations hook is still an error.
 
-```ts
+```ts group="mocks"
 import { createUseTranslationsMock } from "@typedintl/core/testing";
 
-const useTranslations: typeof import("@/i18n/adapter").useTranslations =
+const useTranslations: typeof import("./i18n/adapter").useTranslations =
   createUseTranslationsMock();
 ```
 
 With no hook to read from, the type is `TranslationsHookMock<unknown>`. To type the mock by a catalog, pass type arguments. An `intl` option answers with the real messages of an instance over the same catalog:
 
 ```ts
+import type { ReactNode } from "react";
+import { defineI18n } from "@typedintl/core";
+import { icuSyntax } from "@typedintl/core/syntax/icu";
+import { createUseTranslationsMock } from "@typedintl/core/testing";
+
+const messages = { hello: "Hello, {name}!" } as const;
+type Catalog = typeof messages;
+const i18n = defineI18n({ messages, syntax: icuSyntax });
+
 const useTranslations = createUseTranslationsMock<Catalog, "icu", ReactNode>({
   intl: i18n.forLocale("en"),
 });

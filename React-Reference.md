@@ -139,7 +139,7 @@ export const Greeting = () => (
 
 The [core `defineI18n`](Core-Reference#definei18noptions) plus `IntlProvider`, `useTranslations`, `useLocale`, `useOnLocaleChange`, `T` and `useNow` bound to its instance, like `createReactIntl`. No `Register` augmentation is needed. `glob`, `LocaleOf` and `AssertLocales` are re-exported.
 
-```tsx
+```tsx group="react"
 // i18n.ts
 import { defineI18n } from "@typedintl/core/providers/react";
 
@@ -148,6 +148,14 @@ export const i18n = defineI18n({
   load: { de: { hello: "Hallo, {name}!" } },
 });
 export const { IntlProvider, useTranslations, useLocale } = i18n;
+
+// App.tsx
+import { useTranslations } from "./i18n";
+
+export function App() {
+  const t = useTranslations();
+  return <p>{t("hello", { name: "Ada" })}</p>;
+}
 
 // main.tsx
 // Activate the stored or browser locale before the first render.
@@ -217,8 +225,8 @@ export function ProblemBanner({ body }: { readonly body: unknown }) {
 - `localeMiddleware(i18n, options?)`, a request middleware. It detects the locale (for a server function call, the locale the page sent in the `x-typedintl-locale` header; otherwise the first path segment, then the `locale` cookie, then `Accept-Language`, then the default), loads its catalog, runs the request inside `runWithLocale` (so `getRequestLocale()` works in loaders and server functions) and adds `Vary` for the headers detection read (`Accept-Language`, `Cookie`, and `x-typedintl-locale` on server function calls). A locale from the path adds no `Vary`.
 - `localeFunctionMiddleware(i18n)`, a function middleware. Server functions called from the browser send the locale the page shows in the `x-typedintl-locale` header (`LOCALE_HEADER`), so they run in that locale instead of one detected from the cookie or `Accept-Language`. Calls made during server rendering already run in the page request's locale and send nothing. `localeMiddleware` accepts the header only on server function requests and only when it is exactly one of the configured locales.
 
-```ts
-// src/start.ts
+```ts group="react"
+// start.ts
 import { createStart } from "@tanstack/react-start";
 import {
   localeFunctionMiddleware,

@@ -80,6 +80,13 @@ export const { useTranslations, getTranslations, Link } = createNextIntl({
 ```
 
 ```tsx
+// i18n.ts
+import { defineI18n } from "@typedintl/core/providers/react";
+
+export const { useTranslations } = defineI18n({
+  messages: { Home: { terms: "Read the <link>terms</link>." } },
+});
+
 // terms.tsx
 "use client";
 

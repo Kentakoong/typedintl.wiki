@@ -180,8 +180,13 @@ createVaryHeader({ existing: "Origin", cookie: false, extra: ["X-Region"] }); //
 
 ```ts
 import { Hono } from "hono";
+import { defineI18n } from "@typedintl/core";
 import { i18nMiddleware, type I18nEnv } from "@typedintl/core/server/hono";
-import { i18n } from "./i18n.ts";
+
+const i18n = defineI18n({
+  messages: { hello: "Hello, {name}!" },
+  load: { de: { hello: "Hallo, {name}!" } },
+});
 
 const app = new Hono<I18nEnv<typeof i18n>>();
 app.use(i18nMiddleware(i18n));

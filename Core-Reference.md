@@ -47,9 +47,11 @@ Creates the app's i18n object from the default-locale catalog and a config. Keys
 
 ```ts
 import { defineI18n, type LocaleOf } from "@typedintl/core";
-import * as de from "./locales/de/index.ts";
-import * as en from "./locales/en/index.ts";
-import config from "./typedintl.config.ts";
+import { defineConfig } from "@typedintl/core/config";
+
+const config = defineConfig({ locales: ["en", "de"] });
+const en = { hello: "Hello" } as const;
+const de = { hello: "Hallo" } as const;
 
 export const i18n = defineI18n({ config, messages: en, load: { de } });
 export type Locale = LocaleOf<typeof i18n>; // "en" | "de"
@@ -84,7 +86,7 @@ A key of a `load` map that is not in `config.locales` is ignored, with a warning
 
 `defineI18n` only bundles the simple syntax (`{name}` placeholders and `<tag>` rich text), so the ICU parser never reaches a bundle that does not import it. Opt into ICU with `syntax: icuSyntax` from `@typedintl/core/syntax/icu`, or `createICURuntimeSyntax({ compiled })` from `@typedintl/core/syntax/icu/runtime` to ship precompiled messages without the parser. When the config names `syntax: "icu"` or `"i18next"` (what the CLI checks), leaving out the adapter is a compile error naming the import, and throws in development.
 
-```ts
+```ts nocheck
 import { defineI18n } from "@typedintl/core";
 import { bindErrors } from "@typedintl/core/errors";
 import { icuSyntax } from "@typedintl/core/syntax/icu";

@@ -4,6 +4,8 @@ The Next.js integration: one `createNextIntl` call returns server translations, 
 import { createNextIntl } from "@typedintl/core/providers/next";
 ```
 
+For a TypeScript app with `"module": "esnext"`, set `"moduleResolution": "bundler"` in `tsconfig.json`. The legacy `"node"` setting cannot resolve the package's subpath exports.
+
 ## One import, two builds
 
 `@typedintl/core/providers/next` resolves to a **server build** under the `react-server` export condition (Server Components, `generateMetadata`, route handlers rendered by RSC) and to a **client build** everywhere else (Client Components, SSR of client components, the browser). Both builds export the same names and `createNextIntl` returns the same shape, so one shared `i18n.ts` works in both module graphs.
@@ -15,10 +17,10 @@ import { createNextIntl } from "@typedintl/core/providers/next";
 | `setRequestLocale`                                                                | pins the locale for the request; throws a `RangeError` for an unlisted locale | switches the client instance in the browser; a no-op during SSR |
 | `Link`, `getPathname`, `routes`                                                   | real                                       | real                                                            |
 | `useTranslations`, `useLocale`, `useNow`, `useOnLocaleChange`, `T`, `IntlContext` | throw `[typedintl] <name> is a client API` | real                                                            |
-| `IntlProvider`                                                                    | passthrough `Fragment`                     | real provider                                                   |
+| `IntlProvider`                                                                    | throws (client only)                     | real provider                                                   |
 | `usePathname`, `useRouter`                                                        | throw (client only)                        | real                                                            |
 
-Render the client `IntlProvider` from a `"use client"` wrapper module; the server build of it is a passthrough.
+Render `IntlProvider` inside a `"use client"` wrapper. A Server Component can render that wrapper and pass it the result of `getMessages()`. Calling the server build of `IntlProvider` directly throws.
 
 ## `createNextIntl(i18n, options?)` / `createNextIntl(config)`
 
@@ -80,7 +82,7 @@ export const { getTranslations, Link, routes } = createNextIntl(i18n, {
 | `getLocale()`                                     | `() => Promise<TLocale>`: the request locale (server) or the client instance's locale (client).                                                                                                                                                                                                                                                                                                                                                         |
 | `getMessages({ locale?, namespaces? })`           | Server: the request locale's (or `locale`'s) messages for `<IntlProvider messages>` (see [below](#getmessages)). Client: rejects.                                                                                                                                                                                                                                                                                                                       |
 | `setRequestLocale(locale)`                        | Server: pin the locale for the current request so `getTranslations()` needs no `params`; throws outside a Server Component request scope and for a conflicting `runWithLocale()` scope (use `runWithLocale` in route handlers and Server Actions). Client: switch the client instance's locale in the browser; during server rendering it is a no-op (the client instance is shared between requests there; use `<IntlProvider locale>` or `messages`). |
-| `IntlProvider`                                    | Client: `<IntlProvider>` bound to the client instance (props `intl?`, `locale?`, `messages?`, `now?`, `children`; `locale` defaults to the locale of `messages`). Server: a passthrough.                                                                                                                                                                                                                                                                |
+| `IntlProvider`                                    | Client: `<IntlProvider>` bound to the client instance (props `intl?`, `locale?`, `messages?`, `now?`, `children`; `locale` defaults to the locale of `messages`). The server build throws if called directly.                                                                                                                                                                                                                                                                |
 | `useTranslations(namespace?, promise?)`           | Client-only typed hook (see [React](React-Reference#usetranslations)).                                                                                                                                                                                                                                                                                                                                                                                  |
 | `useLocale()`                                     | Client-only `[locale, setLocale]`.                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `routes`                                          | The bound route table (`withLocale`, `withoutLocale`, `match`, `getAvailableLocales`, `locales`, ...). See [`@typedintl/core/seo`](SEO-Reference#localizedroutes).                                                                                                                                                                                                                                                                                            |
@@ -146,7 +148,7 @@ Client Components translate with the client instance, which only bundles the cat
 
 `ClientMessages` (`{ locale, catalog, icu? }`) is plain data, safe to pass from a Server Component to a Client Component.
 
-```tsx
+```tsx group="messages"
 // i18n.ts
 import { defineI18n } from "@typedintl/core";
 import { createNextIntl } from "@typedintl/core/providers/next";
@@ -158,12 +160,12 @@ export const i18n = defineI18n({
   messages: en,
   load: { de: () => import("./de") }, // not in the client bundle
 });
-export const { getMessages, IntlProvider } = createNextIntl(i18n);
+export const { getMessages, IntlProvider, useTranslations, routes } = createNextIntl(i18n);
 // de.ts
 export const common = { hi: "Hallo" };
 export const checkout = { pay: "Bezahlen" };
 // app/[locale]/providers.tsx
-("use client");
+"use client";
 import type { ReactNode } from "react";
 import type { ClientMessages } from "@typedintl/core/providers/next";
 import { IntlProvider } from "../../i18n";
@@ -178,14 +180,20 @@ export function Providers(props: {
 }
 // app/[locale]/layout.tsx
 import type { ReactNode } from "react";
-import { getMessages } from "../../i18n";
+import { notFound } from "next/navigation";
+import { getMessages, i18n } from "../../i18n";
 import { Providers } from "./providers";
 
-export default async function Layout({ children }: { children: ReactNode }) {
+export default async function Layout({ children, params }: {
+  children: ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  if (!i18n.isLocale(locale)) notFound();
   return (
-    <html>
+    <html lang={locale}>
       <body>
-        <Providers messages={await getMessages({ namespaces: ["common"] })}>
+        <Providers messages={await getMessages({ locale, namespaces: ["common"] })}>
           {children}
         </Providers>
       </body>
@@ -251,8 +259,8 @@ A URL names its locale with a `/<locale>` prefix (`/de/kasse`) or with a pathnam
 
 A redirect is permanent only when it depends on nothing but the URL and its target names the locale, so a cached redirect never skips a cookie update. Pages whose URL names the locale carry no `Vary` and stay cacheable. The `basePath` (`nextUrl.basePath`) is kept on every URL the proxy builds. Domain-based routing (one domain per locale) is not supported.
 
-```ts
-// src/proxy.ts
+```ts group="messages"
+// proxy.ts
 import { createProxy } from "@typedintl/core/providers/next/proxy";
 import { i18n, routes } from "./i18n";
 

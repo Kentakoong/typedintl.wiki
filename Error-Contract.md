@@ -4,7 +4,7 @@ This guide covers authoring the registry, using it on the server and in the brow
 
 ## Authoring the registry
 
-```ts
+```ts group="guide"
 // contract/errors.ts
 import { defineErrors, p, validationCodes } from "@typedintl/core/errors";
 
@@ -85,7 +85,7 @@ On the server, `datetime` takes a `Date` or a `DateTimeString`, `date` takes a `
 
 `errorMessages(registry, syntax)` checks one locale's errors catalog where it is written. Use it for every locale, not only the default one:
 
-```ts
+```ts group="guide"
 // locales/en/errors.ts
 import { errorMessages } from "@typedintl/core/errors";
 import { icuSyntax } from "@typedintl/core/syntax/icu";
@@ -173,7 +173,7 @@ Write every locale's errors catalog with `errorMessages`, not as `LocaleShape<ty
 
 ## Backend
 
-```ts
+```ts group="guide"
 // server/problems.ts
 import { createProblems } from "@typedintl/core/errors";
 import { z } from "zod";
@@ -248,7 +248,7 @@ Browsers hide non-safelisted headers from cross-origin scripts. If the client ca
 
 Report a conflict that belongs to one input, such as an email that is already registered or a username that is taken, as a field error inside a validation problem, not as a top-level `409`:
 
-```ts
+```ts group="guide"
 // server/conflicts.ts
 import { problems } from "./problems";
 
@@ -271,7 +271,7 @@ The server sends codes and params, and typedintl clients render them. For client
 
 With Hono, register the handler once. `problemHandler` reads the request locale that `i18nMiddleware` set:
 
-```ts
+```ts group="guide"
 // server/app.ts
 import { Hono } from "hono";
 import { defineI18n } from "@typedintl/core";
@@ -299,7 +299,7 @@ app.onError(problemHandler(localized));
 
 ## Frontend
 
-```ts
+```ts group="guide"
 // client/errors.ts
 import { createIntl } from "@typedintl/core";
 import { createErrorClient } from "@typedintl/core/errors";
@@ -360,7 +360,7 @@ The restored error holds that document as untrusted data. `errorClient.from(erro
 
 `bindErrors(registry, options?)` hands the registry and the `createErrorClient` options to [`defineI18n`](Core-Reference#definei18noptions). The default catalog's `errors` section is then checked against the registry at the `defineI18n` call (the same check as `errorMessages`), and the result carries the client:
 
-```ts
+```ts group="guide"
 // client/i18n.ts
 import { bindErrors } from "@typedintl/core/errors";
 import { defineI18n } from "@typedintl/core/providers/react";
@@ -380,7 +380,7 @@ export const { IntlProvider, useErrorClient } = i18n;
 - `i18n.forLocale(locale).errors` is a client fixed to one locale, for emails and other server-side rendering.
 - In React, `useErrorClient()` returns the client of the nearest `IntlProvider`'s instance. It re-renders on locale change and returns a new client then, so memoized presentations recompute:
 
-```tsx
+```tsx group="guide"
 // client/CheckoutError.tsx
 import { useMemo } from "react";
 import type { Problem } from "@typedintl/core/errors";
@@ -411,7 +411,7 @@ The client code is only bundled when you pass `errors`, so apps without an error
 
 `errorClient.toFormErrors(problem)` returns the `ApiErrorPayload` the form helpers already understand, plus `unmatched`. Field errors keep their registry code and JSON params, untranslated. Pass the client's registry-aware translator, `errorClient.t`, to the helpers: it formats params by their declared type on every render, so server errors re-translate when the locale changes.
 
-```ts
+```ts group="guide"
 // client/signup.ts
 import {
   applyRHFApiErrors,
@@ -561,7 +561,7 @@ typedintl contract pull --from-format code-list-v3 \
 
 `errorMessages` checks TypeScript catalogs while you type. `typedintl check` runs the same core rules on every locale, including JSON catalogs, once the registry is in the config:
 
-```ts
+```ts group="guide"
 // typedintl.config.ts
 import { defineConfig } from "@typedintl/core/config";
 

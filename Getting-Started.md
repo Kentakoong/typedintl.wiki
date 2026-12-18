@@ -68,18 +68,30 @@ An `errors` section needs no third step: `defineI18n({ errors: bindErrors(regist
 
 Once the app has more than a couple of locales, move them into `typedintl.config.ts`. The app imports it, and the [CLI](CLI-Reference) reads the same file, so both always agree.
 
-```ts
+```ts group="guide"
 // typedintl.config.ts
 import { defineConfig } from "@typedintl/core/config";
 
 export default defineConfig({
   locales: ["en", "de", "fr"], // the first is the default (or set defaultLocale)
   catalogs: "src/i18n/locales/{locale}/{namespace}.ts",
-  lazy: ["checkout"], // namespaces left out of the base bundle
+  lazy: ["checkout"], // optional, for when you add checkout.ts
 });
 ```
 
-```ts
+```ts group="guide"
+// src/i18n/locales/en/common.ts
+export const hello = "Hello, {name}!";
+// src/i18n/locales/en/index.ts
+export * as common from "./common";
+// src/i18n/locales/de/common.ts
+export const hello = "Hallo, {name}!";
+// src/i18n/locales/de/index.ts
+export * as common from "./common";
+// src/i18n/locales/fr/common.ts
+export const hello = "Bonjour, {name} !";
+// src/i18n/locales/fr/index.ts
+export * as common from "./common";
 // src/i18n/index.ts
 import { defineI18n, glob, type LocaleOf } from "@typedintl/core/providers/react";
 import config from "../../typedintl.config";
@@ -107,7 +119,7 @@ The config must use erasable TypeScript only (no `enum` or `namespace`), because
 
 `typedintl check` already enforces key and placeholder parity between locales. For editor errors too, add one type-only line next to the instance:
 
-```ts
+```ts group="guide"
 // src/i18n/parity.ts
 import type { AssertLocales } from "@typedintl/core";
 import type * as en from "./locales/en";
@@ -124,7 +136,13 @@ When a locale drifts, the error at that line names the locale, its missing keys 
 
 In the browser, call `ready()` before the first render:
 
-```tsx
+```tsx group="guide"
+// src/App.tsx
+import { useTranslations } from "./i18n";
+export function App() {
+  const t = useTranslations();
+  return <p>{t("common.hello", { name: "Ada" })}</p>;
+}
 // src/main.tsx
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -147,22 +165,23 @@ The `persist` option chooses the storage: `"localStorage"` (default), `"cookie"`
 
 On a server, one instance is shared by every request. `forLocale(locale)` returns an immutable instance fixed to one locale, cached per locale, for request handlers, emails and jobs:
 
-```ts
+```ts group="guide"
 // src/i18n/server.ts
 import { defineI18n } from "@typedintl/core";
 import config from "../../typedintl.config.ts";
 import * as de from "./locales/de/index.ts";
 import * as en from "./locales/en/index.ts";
+import * as fr from "./locales/fr/index.ts";
 
-export const i18n = defineI18n({ config, messages: en, load: { de } });
+export const i18n = defineI18n({ config, messages: en, load: { de, fr } });
 
 const t = i18n.forLocale("de").t;
-t("hello", { name: "Ada" }); // "Hallo, Ada!"
+t("common.hello", { name: "Ada" }); // "Hallo, Ada!"
 
 export function greeting(requested: string): string {
   // isLocale is a type guard for "en" | "de" | "fr"
   const locale = i18n.isLocale(requested) ? requested : i18n.defaultLocale;
-  return i18n.forLocale(locale).t("hello", { name: "Ada" });
+  return i18n.forLocale(locale).t("common.hello", { name: "Ada" });
 }
 ```
 

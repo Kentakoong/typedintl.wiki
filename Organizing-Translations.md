@@ -123,7 +123,7 @@ A pattern that works well for most teams:
 
 If you start from JSON and want exact parameter types, `typedintl migrate --from json --to ts` writes `as const` modules. See [Migrating](Migrating-to-typedintl).
 
-```ts
+```ts group="guide"
 // locales/en.ts
 // The default locale is the type source. `export default` makes the module usable with `load`.
 const en = {
@@ -134,7 +134,7 @@ const en = {
 export default en;
 ```
 
-```ts
+```ts group="guide"
 // locales/fr.ts
 import type { LocaleShape } from "@typedintl/core";
 import type en from "./en";
@@ -263,7 +263,7 @@ In components, scope with the namespace so keys stay short: `useTranslations("ch
 
 `composeCatalogs` deep-merges fragments left to right, replaces arrays rather than concatenating them, and keeps a precise merged type. Use it to assemble per-feature TypeScript fragments:
 
-```ts
+```ts group="guide"
 // src/i18n/en.ts
 import { composeCatalogs } from "@typedintl/core";
 
@@ -274,7 +274,7 @@ const auth = { auth: { title: "Sign in" } } as const;
 export const en = composeCatalogs(common, cart, auth);
 ```
 
-```ts
+```ts group="guide"
 // src/i18n/compose.ts
 import { createIntl } from "@typedintl/core";
 import { en } from "./en";
@@ -316,7 +316,7 @@ Partial translations are normal while a locale is being translated. The runtime 
 
 The default locale must be inline. It types `t()` and ends every fallback chain, so it is always in your bundle. Every other locale can be `undefined` in `locales` and fetched on demand with `load`, which keeps other languages out of the initial JavaScript.
 
-```ts
+```ts group="guide"
 // src/i18n/intl.ts
 import { createIntl } from "@typedintl/core";
 import en from "../../locales/en";
@@ -338,7 +338,7 @@ export const intl = createIntl({
 
 How the two shapes are used:
 
-```ts
+```ts group="guide"
 // src/i18n/usage.ts
 import { intl } from "./intl";
 
@@ -372,7 +372,7 @@ A `load` function in its own module often wants a `Locale` type. Do not derive i
 
 Declare the locale list and the default catalog in a standalone module that imports nothing from the instance, and derive every type from it:
 
-```ts
+```ts group="guide"
 // i18n/locales.ts
 import en from "../locales/en";
 
@@ -381,7 +381,7 @@ export type Locale = (typeof locales)[number];
 export { en };
 ```
 
-```ts
+```ts group="guide"
 // i18n/load.ts
 import type { Locale } from "./locales";
 
@@ -392,7 +392,7 @@ export const load = (locale: Locale, namespace?: string) =>
   });
 ```
 
-```ts
+```ts group="guide"
 // i18n/intl.ts
 import { createIntl } from "@typedintl/core";
 import { load } from "./load";

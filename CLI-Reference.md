@@ -282,12 +282,12 @@ import { withTypedintl } from "@typedintl/cli/next";
 import { typedintl } from "@typedintl/cli/vite";
 ```
 
-Verified with Next 15.5 and 16.4 (`next build` with webpack and with Turbopack) and Vite 6.4, 7.3 and 8.4.
+Verified with Next 15.5 on webpack, Next 16.5 on webpack and Turbopack, and Vite 6.4, 7.3 and 8.4.
 
 | Option       | Default                                               | Description                                                                                                                                                                                              |
 | ------------ | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `root`       | Vite `root` / `process.cwd()`                         | Directory holding `typedintl.config.ts`, like the CLI's `--cwd`. `catalogs` and `exclude` globs are relative to it. For `next build <dir>`, pass `withTypedintl(config, { root: import.meta.dirname })`. |
-| `configPath` | `typedintl.config.{ts,mts,json}`, `.typedintlrc.json` | Config file relative to `root`, like the CLI's `--config`. It needs `syntax: "icu"`; with any other syntax the plugins do nothing.                                                                       |
+| `configPath` | `typedintl.config.{ts,mts,json}`, `.typedintlrc.json` | Config file relative to `root`, like the CLI's `--config`. ICU precompilation requires `syntax: "icu"`. Vite can generate namespace hints with any syntax.                                                                       |
 | `precompile` | `true` (Vitest: see below)                            | `false` keeps `@typedintl/core/syntax/icu` (with the parser) and only checks ICU syntax in catalogs.                                                                                                           |
 | `exclude`    | `[]`                                                  | Importer globs (such as `"src/admin/**"`) whose `@typedintl/core/syntax/icu` imports keep the full parser, for code that formats messages that are not in a catalog.                                           |
 
@@ -298,6 +298,8 @@ Verified with Next 15.5 and 16.4 (`next build` with webpack and with Turbopack) 
 | Next (Turbopack) | Next 16: `turbopack.rules["*"]` with `condition: { all: [{ not: "foreign" }, ...] }`, and `rules["*.json"]` with `as: "*.js"`. Next 15 (no `condition`): one rule per catalog glob, keyed `./<glob>` | `turbopack.resolveAlias["@typedintl/core/syntax/icu"]`; `exclude`d importers as with webpack, and on Next 16 dependencies (`foreign`) that import the specifier. On Next 15 `node_modules` importers get the alias |
 
 The plugins compile with the app's own `@typedintl/core` (resolved from `root`), so the IR always matches the runtime that reads it; a `@typedintl/core` without precompiled-ICU support fails the build with a clear message. An invalid ICU message fails the module with `Invalid ICU message at <file>:<line>:<column>` (the Vite dev overlay shows it). A catalog that cannot be read statically produces a warning and keeps the parser for that module only; one that does not parse produces a warning too (its messages are not precompiled). A CommonJS `.cjs` catalog is left untouched: the plugins report it and turn precompilation off, so its messages still format with the parser. A catalog nested deeper than 64 levels (the runtime's limit) fails the build, naming the key and its `file:line:column`. File names and catalog text in warnings and errors have terminal control characters escaped (`\u001B`). Catalogs above `root` (`../` globs) are precompiled while they stay inside the workspace root (the nearest `pnpm-workspace.yaml`, `package.json` with `workspaces`, or `.git`); if a catalog the globs list cannot be precompiled (outside the workspace, or not a `.ts`/`.js`/`.json` module), the plugins warn and turn precompilation off, so its messages still format. `index` barrels matching the `catalogs` globs are precompiled too.
+
+In Vite, `precompile: "client"` keeps the server parser while precompiling browser catalogs. Since 0.3.0, Vite also generates [namespace preload hints](Split-Namespaces-Reference#preload-hints), even with `precompile: false`. A separate SSR build needs `clientOutDir` pointing at the completed client build.
 
 Under Vitest (`VITEST` set, or Vite's `mode` is `test`), the Vite plugin still precompiles catalogs but does not alias `@typedintl/core/syntax/icu`, so unit tests that format inline messages (`createTestIntl`) keep the parser. Pass `precompile: true` to alias there too.
 

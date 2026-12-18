@@ -74,7 +74,9 @@ function getNumberFormat(
 ): Intl.NumberFormat;
 ```
 
-`getDateTimeFormat`, `getRelativeTimeFormat`, `getListFormat`, `getDisplayNames` (options required), `getCollator` and `getSegmenter` have the same shape. Constructing an `Intl` object is expensive; these return a shared instance per locale and options from a bounded LRU cache (module-level by default, or the `cache` you pass). Treat the options object as immutable once passed: an unchanged object is recognized by identity. In development (`NODE_ENV` is not `"production"`), an options object mutated after its first use is detected: it gets a formatter built from its new contents and a one-time `console.warn`. Production builds skip that check, so a mutated object may return a formatter built from its old contents. `cache.clear()` drops every cached formatter, including those recognized by identity.
+`getDateTimeFormat`, `getRelativeTimeFormat`, `getListFormat`, `getDisplayNames` (options required), `getCollator` and `getSegmenter` have the same shape. Constructing an `Intl` object is expensive; these return a shared instance per locale and options from a bounded LRU cache (module-level by default, or the `cache` you pass). Treat the options object as immutable once passed: an unchanged object is recognized by identity. In development (`NODE_ENV` is not `"production"`), an options object mutated after its first use is detected: it gets a formatter built from its new contents and a one-time `console.warn`. Production builds skip that check, so a mutated object may return a formatter built from its old contents. `cache.clear()` drops every cached formatter.
+
+**Pending patch** — identity lookups remember only the last key for an options object. The LRU owns all cached formatter instances, so reading a key refreshes its position and eviction releases the cache's reference. Options with custom prototypes or non-enumerable properties bypass the shared key cache. On 0.3.0, use plain object literals with enumerable properties.
 
 ```ts
 import { getNumberFormat } from "@typedintl/core/intl";

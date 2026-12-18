@@ -15,11 +15,14 @@ A `load` source for `defineI18n`. `modules` is one of:
 | ------------------ | -------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pattern`          | `string \| readonly CatalogPattern[]` | `config.catalogs` when it is a pattern | Splits a glob's module paths into locale and namespace (see `glob()`). Unused for a locale map.                                                                                                        |
 | `preloadFallbacks` | `boolean`                              | `false`                                | Load each namespace in the browser with its locale's fallbacks too, as the server always does ([Fallbacks](#fallbacks-load-on-demand-in-the-browser)). Set it for catalogs that are not complete. |
+| `localeSwitch` | `"mounted"` or `"loaded"` | `"mounted"` | Selects which namespaces to preload before changing locale. |
+| `onRenderLoad` | `(locale, namespace) => void` | Warn once per namespace in development | Runs when a scoped hook must suspend to load a namespace. Throw to fail the render in a test. |
 
-```ts
+```ts nocheck
 import { defineI18n, lazyMessages } from "@typedintl/core";
 import { splitNamespaces } from "@typedintl/core/split";
 import type * as en from "./locales/en";
+import config from "./typedintl.config";
 
 export const i18n = defineI18n({
   config,
@@ -58,21 +61,21 @@ export default splitCatalog(import.meta.glob(["../locales/**/th.ts", "!../locale
 
 Loads the locale's base catalog (with a split source, its index), then each namespace for `locale` (on the server, and for BCP 47 parents in the browser, for every locale of its fallback chain too), and resolves to `forLocale(locale)`. `namespaces` is typed with the paths `useTranslations` takes. Names come from your code, but may come from requests too: only names of 1 to 512 characters count, at most 4096 per call, and a name no module holds loads and keeps nothing. With other sources, `namespaces` is ignored: load lazy namespaces with `intl.loadNamespace`.
 
-```ts
+```ts nocheck
 // a route loader
 loader: ({ params }) => i18n.preload(params.locale, { namespaces: ["checkout", "common"] }),
 ```
 
-`intl.setLocale(next)` first loads, in `next`, the namespaces already loaded for the current locale, then switches: mounted components re-render in the new locale without suspending. When calls overlap, the newest one wins, even if an older one's namespaces load slower.
+By default, `intl.setLocale(next)` preloads the namespaces used by mounted React hooks before switching. An unscoped `useTranslations()` or an app without a React binding that reports mounted scopes falls back to all previously loaded namespaces in the current locale. Choose `localeSwitch: "loaded"` if you also read those namespaces through `intl.t()` outside hooks. Routes should preload the namespaces they need on navigation. When calls overlap, the newest one wins, even if an older one's namespaces load slower.
 
 ## Fallbacks load on demand in the browser
 
 The server loads every namespace with its locale's fallbacks (`fallbackLocale`, `defaultLocale`), so it renders their text for keys the locale lacks. The browser loads only the page's locale, plus:
 
-- the fallback namespaces the server says the page used: with each namespace a request records, its [namespace set](#server-rendering-createnamespaceseti18n-and-hydratenamespacesi18n-state) records the fallback's namespace when the locale's modules lack some of its messages (a plural form the language does not have, such as `_one` in Thai, counts as present);
+- the fallback namespaces the server says the page used: with each namespace a request records, its [namespace set](#server-rendering-createnamespaceseti18n-and-hydratenamespacesi18n-state) records the fallback's namespace when the locale's modules lack some of its messages;
 - a fallback namespace that a `t()` falls through to: it reports `reason: "not-loaded"`, loads it and renders again (the key shows until then, and development warns).
 
-So a `th` page whose catalog is complete (`as const satisfies LocaleShape<typeof en>`, checked by `typedintl check`) never downloads English: half the namespace bytes of every non-default-locale page. BCP 47 parents (`fr` for `fr-CA`) always load with their locale, since a regional locale overrides only a few keys. For catalogs that are not complete, `splitNamespaces(modules, { preloadFallbacks: true })` loads fallbacks with every namespace in the browser too, so a client-side navigation never shows a key while one loads.
+A page with complete literal key coverage can skip the fallback catalog. **Pending patch** — fallback checks will treat `step_one` and `step_other` as independent keys, so a browser can render the same literal lookup as the server on its first pass. On 0.3.0, use `preloadFallbacks: true` when such keys differ. BCP 47 parents (`fr` for `fr-CA`) always load with their locale, since a regional locale overrides only a few keys. For catalogs that are not complete, `splitNamespaces(modules, { preloadFallbacks: true })` loads fallbacks with every namespace in the browser too, so a client-side navigation never shows a key while one loads.
 
 ## Server rendering: `createNamespaceSet(i18n)` and `hydrateNamespaces(i18n, state)`
 
@@ -81,13 +84,35 @@ So a `th` page whose catalog is complete (`as const satisfies LocaleShape<typeof
 | Member                        | Meaning                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `preload(locale, namespaces)` | `i18n.preload(locale, { namespaces })`, recording the namespaces once they loaded (a failed load records nothing). Returns `undefined` when the locale and every namespace had loaded already (a warm server, the usual request), else a promise. `await` works on both, and a route loader can return it as it is; a router skips its own waiting (TanStack Router's abort race in `beforeLoad`) for a non-promise. |
+| `isLoaded(locale, namespaces)` | Since 0.3.0. Checks readiness without loading or recording anything. It checks the locale's own modules, including loads through other sets, hydration and locale switches. It does not wait for on-demand fallbacks. |
 | `record(locale, namespace)`   | Records a namespace the request rendered. `<IntlProvider namespaceSet={set}>` calls it for each `useTranslations(namespace)`, loaded or not. A locale that is not supported is skipped.                                                                                                                                                                       |
 | `dehydrate()`                 | JSON-safe `{ [locale]: namespaces }` to send with the page: what was preloaded and rendered so far, with the fallback namespaces the page needs ([Fallbacks](#fallbacks-load-on-demand-in-the-browser)). Names no module holds are left out. At most 4096 names a locale are recorded (development warns).                                                         |
 | `dehydrateUntil(finished)`    | `{ preloaded, rendered }`: `dehydrate()` now, and a promise of what the set records from now until `finished` settles (only those names; `{}` for none). For frameworks that serialize the page state before rendering, with a serializer that streams promises (TanStack Start's seroval).                                                              |
 
+An unsupported locale is never ready. A name with no matching module needs no load. Without a split source, `isLoaded` tracks successful preloads through this set only. **Pending patch** — a whole-locale base import stays unready while pending or after failure, and another `preload` retries it.
+
 `t()` outside `useTranslations` records nothing: preload its namespace with the route.
 
 `hydrateNamespaces(i18n, state)` loads the dehydrated namespaces in the browser before it hydrates, so the first browser render matches the server's markup. It takes either form: a `dehydrate()` result, or a `dehydrateUntil()` result, whose preloaded namespaces start loading at once and whose rendered ones load as soon as they arrive (it resolves once both loaded; a rendered list that never arrives counts as empty). `state` comes from the page, so it is validated: unknown locales, values that are not lists, names that are not 1 to 512 characters long and anything past 4096 names are skipped, duplicates load once.
+
+By default, a failed import rejects `hydrateNamespaces`. Pass `{ onLoadError(error, { locale, namespaces }) { /* report it */ } }` as the third argument to hydrate with the modules that loaded. The next request for a failed module retries it. Throwing in the handler rejects hydration.
+
+## Preload hints
+
+Since 0.3.0, add `typedintl()` from `@typedintl/cli/vite` to Vite. Once the route loaders finish, return these links in the server-rendered head.
+
+```ts
+import type { DehydratedNamespaces } from "@typedintl/core/split";
+import { namespacePreloadLinks } from "@typedintl/core/split/chunks";
+
+export function pageHead(namespaces: DehydratedNamespaces) {
+  return { links: namespacePreloadLinks(namespaces) };
+}
+```
+
+Pass `namespaces.dehydrate()` to this function. The helper also accepts the request set directly. It emits one `modulepreload` link per required chunk, including imported chunks and fallbacks, excluding chunks the entry already loads. It cannot predict namespaces first requested during rendering.
+
+Keep `typedintl.config`'s `catalogs` pattern aligned with `splitNamespaces`. For separate builds, build the client first and pass its output directory to the server's plugin, e.g. `typedintl({ clientOutDir: "dist/client" })`. A combined TanStack Start build discovers it automatically. A relative Vite `base` or `experimental.renderBuiltUrl` disables hints with a warning. In development, in the browser and without the plugin, the helper returns an empty array.
 
 ## TanStack Start: `setupNamespaceHydration(router, options)`
 
@@ -102,13 +127,17 @@ A page without slow streamed Suspense boundaries pays nothing for the wait: the 
 | --------------- | --------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `i18n`          | `defineI18n()` result                         | required                                      | The instance.                                                                                                                               |
 | `namespaces`    | `NamespaceSet`                                | required                                      | The request's `createNamespaceSet(i18n)`, the one in the router context.                                                                    |
-| `onUnpreloaded` | `(namespaces: DehydratedNamespaces) => void` | a console warning in development, else nothing | Called on the server once a page rendered, with the namespaces it used that no route preloaded. Throw or collect in tests to keep route preloads complete. |
+| `onUnpreloaded` | `(namespaces: DehydratedNamespaces) => void` | a console warning in development, else nothing | Called on the server once a page rendered, with the namespaces it used that no route preloaded. Collect them and assert after rendering. In the pending patch, throwing rejects the stream's `rendered` promise. |
+| `onLoadError` | `(error, { locale, namespaces }) => void` | Logs the error | Reports failed browser imports and lets hydration continue with the loaded modules. Throw to reject hydration. |
 
-```ts
+```ts nocheck
 // src/router.tsx
 import { createRouter } from "@tanstack/react-router";
 import { setupNamespaceHydration } from "@typedintl/core/providers/tanstack-start";
-import { createNamespaceSet, type NamespaceSet } from "@typedintl/core/split";
+import { createNamespaceSet } from "@typedintl/core/split";
+
+import { i18n } from "./i18n";
+import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
   const namespaces = createNamespaceSet(i18n);

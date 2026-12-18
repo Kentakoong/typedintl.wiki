@@ -138,7 +138,7 @@ export function SignUp() {
 
 ## TanStack Form
 
-```tsx
+```tsx nocheck
 import { useForm } from "@tanstack/react-form";
 import { createIntl } from "@typedintl/core";
 import { applyTanStackApiErrors, formatError } from "@typedintl/core/forms";

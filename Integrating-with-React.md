@@ -6,7 +6,7 @@ This page covers the React bindings in isolation: the provider, hooks, `T`, rich
 
 `createReactIntl(intl)` returns an `IntlProvider`, hooks and a `T` component that are already typed against your catalog, locales and syntax. You do not pass generics at call sites, which makes it the recommended entry point.
 
-```tsx
+```tsx group="guide"
 // i18n.ts
 import { createIntl, type LocaleShape } from "@typedintl/core";
 import { createReactIntl } from "@typedintl/core/providers/react";
@@ -42,7 +42,7 @@ export const {
 } = createReactIntl(intl);
 ```
 
-```tsx
+```tsx group="guide"
 // app.tsx
 import { IntlProvider, useLocale, useTranslations, T } from "./i18n";
 
@@ -84,7 +84,7 @@ export function App() {
 | `now`      | A fixed "current time" returned by `useNow()`, so server and client render the same relative dates.                                                                                                                                                                                           |
 | `timeZone` | IANA time zone of dates formatted in messages in this subtree (ICU `{d, date}` and `{t, time}`, i18next `datetime`), over the instance's `timeZone`. Without one, dates use the host's zone, which differs between the server and the browser; pass the same zone on both sides.              |
 
-```tsx
+```tsx group="guide"
 import { IntlProvider } from "./i18n";
 
 export function Page({
@@ -135,7 +135,7 @@ The context value is `IntlContextValue = { intl, now }`. Read it only if you bui
 | `useNow({ updateInterval })` | The provider's `now` (hydration safe), or the mount time. With `updateInterval` in ms it re-renders with a fresh `Date` on that interval.                                                                                    |
 | `<T id params />`            | Renders one message. With `id` it is typed against the catalog; `params` is required exactly when the message has required params. Alternatively pass `msg={msg(...)}` for a descriptor.                                     |
 
-```tsx
+```tsx group="guide"
 import { msg } from "@typedintl/core";
 import { T, useNow, useOnLocaleChange } from "./i18n";
 
@@ -160,7 +160,7 @@ export function Footer() {
 
 In React, tag renderers may return any `ReactNode`, and the result of `t()` is typed as `ReactNode`:
 
-```tsx
+```tsx group="guide"
 import { useTranslations } from "./i18n";
 
 export function Terms() {

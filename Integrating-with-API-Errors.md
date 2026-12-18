@@ -140,7 +140,7 @@ resolver.resolve(new Error("network down")).key; // "errors.unknown"
 
 tRPC's default error formatter puts `zodError: error.flatten()` in `data`. `flatten()` keeps only the message strings, not the issue codes. Every field then resolves through `errors.validation.default` (or `errors.unknown`, often "Invalid value.") instead of your `errors.validation.too_small` message. Return the issues from your `errorFormatter`, so `trpcZodAdapter` gets the codes and params:
 
-```ts
+```ts nocheck
 import { initTRPC } from "@trpc/server";
 import { ZodError } from "zod";
 

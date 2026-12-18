@@ -270,8 +270,8 @@ import type { ClientMessages } from "@typedintl/core/providers/next";
 import { IntlProvider, type Locale } from "../../i18n";
 
 /**
- * The server build of `IntlProvider` is a passthrough, so Client Components get their provider
- * from this thin client wrapper. `messages` (from `getMessages()` in the layout) carry the locale
+ * Render `IntlProvider` in a Client Component. The server layout calls `getMessages()`
+ * and passes the result to this wrapper. The messages carry the locale
  * of the URL and, for the lazily loaded German, its messages: server and client render the same
  * text, and hydration matches.
  */
@@ -286,7 +286,7 @@ export function Providers({
 }
 ```
 
-`setRequestLocale(locale)` pins the locale for the request, so Server Components can call `getTranslations()` without a `params` prop and the pages stay statically rendered. It throws a `RangeError` for a locale the config does not list, so check `params.locale` first (call `notFound()` for others), as the layout above does. Call it in the layout and in every page (layouts and pages render independently). The server `IntlProvider` is a passthrough, which is why Client Components get theirs from a small client wrapper.
+`setRequestLocale(locale)` pins the locale for the request, so Server Components can call `getTranslations()` without a `params` prop and the pages stay statically rendered. It throws a `RangeError` for a locale the config does not list, so check `params.locale` first (call `notFound()` for others), as the layout above does. Call it in the layout and in every page (layouts and pages render independently). The server build of `IntlProvider` throws when rendered directly. Keep the provider in the client wrapper shown above.
 
 `getMessages()` returns the request locale's messages as plain data (`{ locale, catalog, icu? }`). For English, which the client bundles, the catalog is empty. For the lazily loaded German, it holds the namespaces listed in `namespaces` (all of them without it), and with `withTypedintl` their precompiled ICU in `icu`. The client `IntlProvider` takes its `locale` from them and, for a lazy locale, renders through an instance of its own seeded with those messages, so Client Components render German on the server and hydrate without fetching the catalog chunk. Do not call the client `setRequestLocale` to choose the server render's locale: during SSR it is a no-op, because the client instance is shared between requests.
 
@@ -639,7 +639,7 @@ export default withTypedintl(config, { root: import.meta.dirname });
 
 Dependencies keep the parser, as with Vite: importers in `node_modules` that name `@typedintl/core/syntax/icu` are rewritten to import the real parser (they may format templates no catalog glob lists). This needs webpack or Next 16 on Turbopack; Next 15's Turbopack rules have no `foreign` condition, so there `node_modules` importers get the alias. Modules of your own that format strings that are not in a catalog can keep the parser with `exclude`: `withTypedintl(config, { exclude: ["src/admin/**"] })` rewrites their `@typedintl/core/syntax/icu` imports the same way.
 
-In this example that takes the ICU parser out of the client bundle, about 8 KB gzip. Both `next build` (Turbopack) and `next build --webpack` are checked: `pnpm build` runs each and then `scripts/assert-no-icu-parser.mjs`. The plugin is verified with Next 15.5 and 16.4 on both bundlers. Pass `{ precompile: false }` to keep the parser and only check ICU syntax (and the catalog keys). `root` defaults to `process.cwd()`; it is set to `import.meta.dirname` above so `next build examples/nextjs-app-router` from the repository root finds the config. Turbopack runs the loader with plain-JSON options. A catalog that the loader cannot read statically keeps the parser for that module, with a build warning. Editing `typedintl.config.ts` during `next dev` reloads the loader's setup.
+In this example that takes the ICU parser out of the client bundle, about 8 KB gzip. Both `next build` (Turbopack) and `next build --webpack` are checked: `pnpm build` runs each and then `scripts/assert-no-icu-parser.mjs`. The example uses Next 16.5. A separate Next 15.5 consumer build also passes with webpack. Pass `{ precompile: false }` to keep the parser and only check ICU syntax (and the catalog keys). `root` defaults to `process.cwd()`; it is set to `import.meta.dirname` above so `next build examples/nextjs-app-router` from the repository root finds the config. Turbopack runs the loader with plain-JSON options. A catalog that the loader cannot read statically keeps the parser for that module, with a build warning. Editing `typedintl.config.ts` during `next dev` reloads the loader's setup.
 
 ## Checks and CI
 
