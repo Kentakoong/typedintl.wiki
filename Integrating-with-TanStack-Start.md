@@ -1,6 +1,6 @@
 Server-side rendering with TanStack Start (React) and typedintl: the locale lives in the URL (`/$locale/...`), the server detects it for `/`, and the browser hydrates with the same locale the server rendered with.
 
-The code below is copied from [`examples/tanstack-start`](https://github.com/Kentakoong/typedintl/tree/main/examples/tanstack-start), which is the source of truth: it is type-checked, passes `typedintl check` and is built in CI. The whole i18n setup is `typedintl.config.ts`, `src/i18n/index.ts` and `src/start.ts`. It uses `@tanstack/react-start` and `@tanstack/react-router` 1.x with Vite. Run it with `pnpm --filter @typedintl-examples/tanstack-start dev`.
+This guide shows the simplest setup: whole locales, bundled with an eager glob. [`examples/tanstack-start`](https://github.com/Kentakoong/typedintl/tree/main/examples/tanstack-start) is type-checked, passes `typedintl check` and is built in CI; it goes one step further and loads [split namespaces](Split-Namespaces-Reference) per route (`splitNamespaces`, a namespace set per request in `getRouter()`, route loaders that preload, `<IntlProvider namespaceSet>`, `setupNamespaceHydration` and `namespacePreloadLinks`). Use that layout for large catalogs. The i18n setup here is `typedintl.config.ts`, `src/i18n/index.ts` and `src/start.ts`. It uses `@tanstack/react-start` and `@tanstack/react-router` 1.x with Vite. Run it with `pnpm --filter @typedintl-examples/tanstack-start dev`.
 
 ## Prerequisites
 
