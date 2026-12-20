@@ -2,7 +2,7 @@ typedintl is designed so that most mistakes never reach a test: a wrong key or p
 
 ## `createTestIntl`
 
-`createTestIntl` takes the same options as `createIntl`, with defaults for everything, and records every missing-translation event in `intl.missing`.
+`createTestIntl` takes the same options as `createIntl`, with defaults for everything, records every missing-translation event in `intl.missing`, and throws on a bad param (`strictParams: "throw"`).
 
 ```ts
 import { createTestIntl } from "@typedintl/core/testing";
@@ -22,9 +22,14 @@ it("greets by name", () => {
 - The first key of `locales` is the default locale unless you pass `defaultLocale`.
 - Your own `onMissing` still runs: the recorded events are in addition, not instead.
 - Syntax, `fallbackLocale`, `load` and `missing` work as in `createIntl`, so test with the syntax you ship (`syntax: icuSyntax`).
+- A param TypeScript cannot vouch for (a missing one, `null`, a string for a `plural`, an object where text goes) throws a `TypeError` naming the key, the param and what it needs, so the test fails. Pass `strictParams: "warn"` or `false` for a test that passes a bad param on purpose.
+- `strict` makes `intl.verify()` throw a `MissError` for the misses that must not happen (see [Failing a test on a miss](#failing-a-test-on-a-miss)).
 
 ```typescript
-function createTestIntl(options?: TestIntlOptions): IntlInstance<...> & { readonly missing: MissingTranslationEvent[] };
+function createTestIntl(options?: TestIntlOptions): IntlInstance<...> & {
+  readonly missing: MissingTranslationEvent[];
+  readonly verify: () => void;
+};
 ```
 
 | Option                                        | Default                             | Description                                |
@@ -33,6 +38,8 @@ function createTestIntl(options?: TestIntlOptions): IntlInstance<...> & { readon
 | `defaultLocale`                               | first key of `locales`, else `"en"` | Initial locale.                            |
 | `fallbackLocale`, `syntax`, `load`, `missing` | as `createIntl`                     | See [`createIntl`](Core-Reference#createintloptions). |
 | `onMissing`                                   | none                                | Called in addition to recording the event. |
+| `strictParams`                                | `"throw"`                           | `"throw"`, `"warn"` (warn once per message, as an app does outside production) or `false`. |
+| `strict`                                      | `false`                             | The misses `verify()` rejects: `true` for a read before its namespace loaded (`"not-loaded"`), or a list of kinds (`["missing", "not-loaded"]`). |
 
 Prefer testing against your real catalogs over inline fixtures, because that also tests the catalogs:
 
@@ -70,7 +77,7 @@ it("renders Polish plural categories", async () => {
 
 ## Asserting that nothing is missing
 
-A missing key does not throw: `t()` returns the key and reports the event (why). In tests that is easy to miss, so make it loud. Two patterns:
+A missing key does not throw: `t()` returns the key (outside production) and reports the event. In tests that is easy to miss, so make it loud. Two patterns:
 
 **Assert on `intl.missing`** after the code under test ran:
 
@@ -90,32 +97,61 @@ it("reports a lookup that no locale can serve", () => {
 });
 ```
 
-Events carry `locale`, `key`, and, when relevant, `fallbackLocale` (served from a fallback), `reason: "format-error"` (a malformed message), `reason: "missing-params"` or, with [split namespaces](Split-Namespaces-Reference), `reason: "not-loaded"` and `namespace` (the namespace had not loaded yet).
+Events carry `locale`, `key`, and, when relevant, `fallbackLocale` (served from a fallback), `reason: "format-error"` (a malformed message), `reason: "missing-params"` with the `param` that was not passed, `reason: "invalid-param"` with the `param` and what it `expected` (a value of the wrong kind, under `strictParams: "warn"` or `false`), or, with [split namespaces](Split-Namespaces-Reference), `reason: "not-loaded"` and `namespace` (the namespace had not loaded yet).
 
-**Throw from `onMissing`** to turn every miss into a failing test. Put it in a shared helper and use it for the whole suite:
+**Assert with the miss helpers** instead of matching warning text: `expectNoMisses(source, match?)` throws, listing each miss, when a miss was recorded, and `expectMiss(source, match)` throws unless one was (it returns the matching events). `source` is a `createTestIntl` instance, a recorder or a list of events; `match` picks misses by `kind`, `key`, `keyPrefix`, `locale`, `namespace` and `param`. The kind is `"missing"` (no locale had the key), `"fallback"` (another locale supplied it), `"not-loaded"`, `"missing-params"`, `"invalid-param"` or `"format-error"`.
 
 ```ts
-import { createIntl, type CreateIntlOptions } from "@typedintl/core";
+import { createTestIntl, expectMiss, expectNoMisses } from "@typedintl/core/testing";
+import { it } from "vitest";
 
-export function createStrictIntl<
-  TLocales extends Record<string, object | undefined>,
->(options: CreateIntlOptions<TLocales>) {
-  return createIntl({
-    ...options,
-    onMissing: (event) => {
-      throw new Error(`[i18n] missing "${event.key}" in ${event.locale}`);
-    },
-  });
-}
+const en = { greeting: "Hello", farewell: "Bye" } as const;
+const fr = { greeting: "Bonjour" };
+
+it("serves French, falling back for farewell", async () => {
+  const intl = createTestIntl({ locales: { en, fr }, fallbackLocale: "en" });
+  await intl.setLocale("fr");
+  intl.t("greeting");
+  intl.t("farewell");
+
+  expectNoMisses(intl, { kind: ["missing", "not-loaded"] });
+  expectMiss(intl, { key: "farewell", kind: "fallback", locale: "fr" });
+});
 ```
 
-An `onMissing` that throws propagates out of `t()`. That is intended here and only here: keep it out of production code.
+### Failing a test on a miss
+
+`t()` never throws because of `onMissing`: an error it throws is logged once with `console.error` and `t()` returns what it would have. So a test fails on a miss after the reads, with `verify()`. `createMissRecorder({ strict })` records the misses of any instance (pass its `onMissing` to `createIntl` or `defineI18n`), and `verify()` throws a `MissError` (with the first offending `event`, its `kind` and the `count`) when a miss of a `strict` kind was recorded. `strict: true` rejects reads before their namespace loaded (`"not-loaded"`, a test that passes only because the key rendered); a list names other kinds. `createTestIntl({ strict })` has the same `verify()`.
+
+```ts
+import { createIntl } from "@typedintl/core";
+import { createMissRecorder } from "@typedintl/core/testing";
+import { afterEach, expect, it } from "vitest";
+
+const misses = createMissRecorder({ strict: ["missing", "not-loaded"] });
+afterEach(() => {
+  try {
+    misses.verify();
+  } finally {
+    misses.clear();
+  }
+});
+
+const en = { greeting: "Hello" } as const;
+
+it("greets", () => {
+  const intl = createIntl({ defaultLocale: "en", locales: { en }, onMissing: misses.onMissing });
+  expect(intl.t("greeting")).toBe("Hello");
+});
+```
+
+`misses.events` holds every miss so far, and `misses.of(match)` the ones `match` picks out.
 
 To make a missing key visible in rendered output instead, use `missing`: `missing: ({ key }) => \`⚠${key}⚠\`` shows exactly which string is untranslated in a screenshot or snapshot.
 
 ## Testing every locale
 
-Parity between locales is already a compile-time check (`LocaleShape`) and a CLI check (`missing-key`), so a test for it is rarely needed. A useful runtime test is that every locale **renders** a representative message without errors, because ICU syntax errors in a translation are only discovered when formatted:
+Parity between locales is already a compile-time check (`satisfies TranslationOf<typeof ns>`, or `LocaleShape` for in-code catalogs) and a CLI check (`missing-key`), so a test for it is rarely needed. A useful runtime test is that every locale **renders** a representative message without errors, because ICU syntax errors in a translation are only discovered when formatted:
 
 ```ts
 import { createTestIntl } from "@typedintl/core/testing";
@@ -233,6 +269,65 @@ it("is deterministic", () => {
   expect(html).toBe("<span>3 days ago</span>");
 });
 ```
+
+## Apps with namespaces
+
+An app built with `defineI18n({ locales, load: namespaces() })` loads each namespace's words on demand, so a test that reads words outside a component, or renders before they load, sees keys. Three helpers from `@typedintl/core/testing` cover it:
+
+- `preloadAll(i18n, modules, { locales? })` loads every namespace of a set of catalog modules in every locale (or the ones listed), and returns how many it loaded. It takes what `import.meta.glob` returns, lazy or `{ eager: true }`, whole modules or (with `{ import: "default" }`) the namespaces themselves, and throws when the glob holds none.
+- `watchMisses(listener)` hears the misses of the app's own instance, built with `onMissing: relayMisses` (from `@typedintl/core`) outside production, also when it was built before the test set-up ran. One watcher listens at a time, the newest still in place; the function it returns takes it away again.
+- `createEchoI18n(i18n, { namespaces?, onMissing? })` is the app's `i18n` again (same locales, fallback, syntax, time zone and errors binding) with every message read as its key, the given namespaces loaded in every locale. Bind hooks to it with `createReactI18n`, for a test that asserts which message code chose. `echoNamespaces()` is the same as a `load` source.
+
+```ts
+// src/locales/en/checkout.ts
+import { defineMessages } from "@typedintl/core";
+
+export default defineMessages({ title: "Checkout", total: "Total: {amount}" });
+
+// src/i18n.ts
+import { defineI18n, relayMisses } from "@typedintl/core";
+import { namespaces } from "@typedintl/core/namespace";
+
+export const i18n = defineI18n({
+  locales: ["en", "fr"],
+  load: namespaces(),
+  onMissing: relayMisses, // in production, a reporter instead
+});
+
+// src/test-setup.ts
+import { createMissRecorder, watchMisses } from "@typedintl/core/testing";
+import { afterEach } from "vitest";
+
+const misses = createMissRecorder({ strict: ["missing", "not-loaded"] });
+watchMisses(misses.onMissing);
+afterEach(() => {
+  try {
+    misses.verify(); // a read before its words loaded fails the test
+  } finally {
+    misses.clear();
+  }
+});
+
+// src/checkout.test.ts
+import { createEchoI18n, preloadAll } from "@typedintl/core/testing";
+import { expect, it } from "vitest";
+import checkout from "#locales/checkout";
+import { i18n } from "./i18n";
+
+it("reads the checkout words", async () => {
+  await preloadAll(i18n, import.meta.glob("./locales/en/*.ts"));
+  const t = await i18n.intl.loadNamespace(checkout);
+  expect(t("title")).toBe("Checkout");
+});
+
+it("asks for the total", async () => {
+  const echo = await createEchoI18n(i18n, { namespaces: [checkout] });
+  const t = await echo.intl.loadNamespace(checkout);
+  expect(t("total", { amount: "€5" })).toBe("total");
+});
+```
+
+With the Vite plugin in your Vitest config, a lazy `import()` starts its words as in the browser and a route's `head`, loaders and `meta` find theirs loaded, so preload only the words a test reads outside components and routes.
 
 ## Mocking the hooks
 
@@ -355,19 +450,20 @@ describe("catalog types", () => {
 
 ```bash
 pnpm exec typedintl check --format github   # annotations on the pull request
-pnpm exec typedintl compile --check         # if you precompile ICU messages
 ```
 
-Run both next to `tsc` and your unit tests; the exit code is `0` on success, `1` for findings and `2` for a usage error (see [CLI reference](CLI-Reference#exit-codes)). For a ready-made workflow, SARIF upload and a GitHub Action, see [CI](CI).
+Run it next to `tsc` and your unit tests; the exit code is `0` on success, `1` for findings and `2` for a usage error (see [CLI reference](CLI-Reference#exit-codes)). For a ready-made workflow, SARIF upload and a GitHub Action, see [CI](CI).
 
 ## A suggested split
 
 | What                                                         | Where it is caught                           |
 | ------------------------------------------------------------ | -------------------------------------------- |
 | Wrong key, missing or extra param, wrong param type          | `tsc`                                        |
-| Locale missing a key (`LocaleShape`)                         | `tsc`                                        |
-| Missing key in JSON catalogs, placeholder mismatch, plurals  | `typedintl check`                            |
+| Locale missing a key (`satisfies TranslationOf`, `LocaleShape`) | `tsc`                                     |
+| Key built from variables the catalog lacks, unused key       | `typedintl check`                            |
+| Missing translation, placeholder mismatch, plurals, empty text | `typedintl check`                          |
 | Malformed ICU in a translation                               | `typedintl check`, or a render test          |
 | Right text for a count, a locale or a component              | unit and component tests                     |
-| Stale precompiled ICU file                                   | `typedintl compile --check`                  |
+| A bad param value from outside the program (an API, storage) | `strictParams` (`createTestIntl` throws)     |
+| A read before its namespace loaded                           | `verify()` with `strict: true`               |
 | Missing key reached at runtime (dynamic key, loaded catalog) | `onMissing` in logs, `intl.missing` in tests |

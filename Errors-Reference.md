@@ -108,7 +108,7 @@ In an error client, `grpcWebAdapter` uses that context: `ErrorInfo.metadata` is 
 | -------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | `bytes`        | A byte count (number or numeric string).                                              | `1536` becomes "1.5 kB"                        |
 | `money`        | Minor units with a sibling `currency` param, or `{ minorUnits \| amount, currency }`. | `1999` + `USD` becomes "$19.99"                |
-| `plainDate`    | `YYYY-MM-DD`, `Date` or epoch, anchored at UTC so it never shifts a day.              | "Jan 31, 2026"                                 |
+| `plainDate`    | `YYYY-MM-DD`, `Date` or epoch, anchored at UTC so it never shifts a day. Written in the locale's own calendar and digits (a Thai date shows the Buddhist year). | "Jan 31, 2026"                                 |
 | `datetime`     | A date and time in the system time zone.                                              | "Jan 31, 2026, 3:30 PM" (varies with the zone) |
 | `duration`     | Seconds, or an `Intl.DurationFormat` object (plain seconds without support).          | A localized duration                           |
 | `list`         | An iterable.                                                                          | "a, b, and c"                                  |
@@ -194,6 +194,8 @@ function defineErrors<const R extends RegistryInput>(
 
 Returns the registry with `extends` presets and the transport codes (`network.offline`, `network.timeout`, `network.aborted`, `response.invalid`, `internal.unexpected`) merged in. At the offending code, these are type errors: the code pattern (lowercase segments that start with a letter, 2 to 4 of them), the declared domain, reserved segments, retired reuse, a missing `status`, a `surface` outside `surfaces` and a `p.object()` param outside a list. In development (`process.env.NODE_ENV` is not `"production"`), the whole registry, including the no-prefix rule, is validated at runtime and an invalid one throws a `TypeError`. `validate: false` skips that. Production builds drop the validator, and a browser without a bundler skips it, because there is no `process`. Call `assertValidRegistry(registry)` to validate explicitly.
 
+`context: { name: p.string(), … }` declares context params: values the client fills in (the `context` option) and a server never sends. Every message, title, action, generic message and support text may use them. They are not part of the contract hash. A registry with `extends: [one]` and no `extensions` of its own keeps that one's `extensions`, so a client wrapper of a pulled registry projects like the server's.
+
 | Field        | Type                                         | Default                                  | Description                                                                                             |
 | ------------ | -------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `name`       | `string`                                     | required                                 | Contract id, sent as `Typedintl-Contract: <name>@<version>`; matches `^[A-Za-z0-9@][A-Za-z0-9@._/-]*$`. |
@@ -210,6 +212,8 @@ Returns the registry with `extends` presets and the transport codes (`network.of
 `CodeDef`: `status` (required unless `origin: "client"`), `surface` (`"toast"`), `origin` (`"server"`), `retryable` (`false`), `safeDetails` (`false`), `params` (`{}`), `title`, `description`, `since`, `visibility` (`"public" | "internal"`) and `deprecated: { since?, replacedBy?, reason? }`. An `"internal"` code is stripped from the public projection and never goes on the wire: a server problem with one, or with a field that has one, is sent as `internal.unexpected` and reported to `onInternal` (in-process decoding of such a `ProblemError` gives `internal.unexpected` too).
 
 When two `extends` parents define the same code or enum differently, the first parent's definition is used, in the types and at runtime, and the development-time validation reports the collision (`extends.<i>.codes.<code>`). The same definition inherited through several parents (a shared base) is not a collision.
+
+`codeFromLegacyNumber(registry, n)` and `codeListField(registry, code, field)` from `@typedintl/core/errors` read what `import-registry` keeps in `extensions["x-code-list"]`: a legacy number's code, and a code's `sessionEffect`, original `origin` or any other kept field. They are typed from a registry defined `as const`, such as the `--gen ts` module. `defineErrors` keeps the literal type of `extensions`.
 
 ### `p`
 
@@ -230,7 +234,11 @@ The transport codes `defineErrors` merges into every registry (`network.offline`
 | `CodeOf<R>`                           | Every code, including presets and transport codes.                                                                                                            |
 | `ParamsOf<R, C>`                      | Decoded params: JSON-native, required keys required, enums widened with unknown strings.                                                                      |
 | `ParamsInputOf<R, C>`                 | Params a server passes: strict enum values, `DateTimeString \| Date` for `datetime`, `PlainDateString` for `date`, `CurrencyCode` (uppercase) for `currency`. |
-| `MessageArgsOf<R, C>`                 | What the message sees: required params only; numbers stay numbers, booleans `"true" \| "false"`, the rest strings.                                            |
+| `MessageArgsOf<R, C>`                 | What the message sees: required params only (plus `xCount` for each list `x`, plus context params); numbers stay numbers, booleans `"true" \| "false"`, the rest strings. |
+| `MessageParamDefsOf<R, C>`            | A code's params as a message sees them: its params plus the list counts.                                                                                       |
+| `ContextDefsOf<R>`, `ContextNameOf<R>` | The registry's context param definitions and names.                                                                                                          |
+| `ContextInputOf<R>`, `HasContext<R>`  | The values the `context` option takes; `true` when the registry declares context params.                                                                       |
+| `ErrorParamText`                      | What a `formatters` entry returns: a string, `undefined` (the built-in formatter) or `null` (hide the value).                                                 |
 | `FieldCodeOf<R>`                      | Codes whose surface is `"field"`.                                                                                                                             |
 | `SurfaceOf<R, C?>`, `OriginOf<R, C?>` | The declared surface (`"toast"`) and origin (`"server"`).                                                                                                     |
 | `ServerCodeOf<R>`                     | Codes a server may send (origin `"server"` or `"both"`): what `problem()` and `field()` accept.                                                               |
@@ -238,6 +246,8 @@ The transport codes `defineErrors` merges into every registry (`network.offline`
 | `ServerProblemOf<R>`                  | The problems `problem()` creates, a union narrowed by `code`.                                                                                                 |
 | `FieldProblemOf<R>`                   | The field problems `field()` creates; the type of `options.fields`.                                                                                           |
 | `ExcessErrorKeys<R, T>`               | Keys of catalog section `T` that registry `R` does not know (stale or misspelled).                                                                            |
+| `CreateErrorClientOptions<R>`, `ErrorClientBaseOptions<R>` | The options of `createErrorClient`: the base options plus `context`. A generic helper that extends them extends `ErrorClientBaseOptions<R>`. |
+| `LegacyNumberCode`, `CodeListFieldName`, `CodeListFieldValue`, `RegistryWithExtensions` | Types of `codeFromLegacyNumber` and `codeListField`. |
 
 ### `validateRegistry(input)`, `assertValidRegistry(input)`
 
@@ -277,24 +287,36 @@ For cross-origin clients, send `Access-Control-Expose-Headers: Typedintl-Contrac
 | ----------- | ----------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `intl`      | `{ t, getLocale, has? }`            | required                                  | A typed instance is checked for a complete `errors` section.                                |
 | `adapters`  | `readonly ErrorWireAdapter[]`       | `[rfc9457Adapter, structuredCodeAdapter]` | Wire decoding.                                                                              |
-| `namespace` | `string`                            | `"errors"`                                | Catalog section of the error messages.                                                      |
-| `timeZone`  | `string`                            | the viewer's                              | Time zone for `datetime` params.                                                            |
+| `namespace` | `ErrorNamespace \| readonly ErrorNamespace[]` | `"errors"`                      | Catalog section of the error messages: a name or a namespace value. A list is tried in order, per key. |
+| `context`   | `ContextInputOf<R> \| (() => ContextInputOf<R>)` | required with context params | Values of the registry's context params; a function is read on every message.               |
+| `timeZone`  | `string \| (() => string \| undefined)` | the viewer's                          | Time zone for `datetime` params; a function is read on every message. The built-in formatters write a zone the runtime does not know in the viewer's; `formatters` get it as given. |
+| `formatters` | `ErrorParamFormatters`             | none                                      | Replace the built-in formatter of `datetime`, `date`, `duration_seconds`, `money`, `bytes`, `currency` or `list`. Each gets `(value, { locale, timeZone })` and returns a string, `undefined` for the built-in, or `null` to hide the value (a message that prints it falls back). Own properties only; a throw means the built-in. |
 | `supportId` | `(problem) => string \| undefined`  | request id, else a generated `c_…` ref    | Id shown in `supportText`. A throwing callback falls back to the default.                   |
-| `onIssue`   | `(issue: ErrorClientIssue) => void` | none                                      | `unknown-code`, `invalid-params`, `unknown-enum-value`, `contract-skew`, `missing-message`. A throwing callback is ignored. |
+| `onIssue`   | `(issue: ErrorClientIssue) => void` | none                                      | `unknown-code`, `invalid-params`, `unknown-enum-value`, `contract-skew`, `missing-message`, `invalid-context`. A throwing callback is ignored. |
 
 | Member                                                    | Description                                                                                                                                                                                                   |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `parse(input)`                                            | `Promise<Problem<R>>` from a `Response`, thrown fetch error, `ProblemError` or parsed body.                                                                                                                   |
 | `from(input)`                                             | Synchronous `parse` for parsed bodies and errors. A `ProblemError` from `problems.problem()` (in-process, e.g. an SSR loader) decodes from the same document `toBody` would send.                             |
 | `is(problem, code)`                                       | Narrows to the known problem with `code` (typed `params`).                                                                                                                                                    |
-| `message(problem)`                                        | Localized, never empty (problems and field problems).                                                                                                                                                         |
-| `present(problem)`                                        | `{ surface \| "silent", title?, message, action?, retryable, retryAfterSeconds?, supportText?, fields }`.                                                                                                     |
+| `message(problem)`                                        | Localized, never empty (problems and field problems): the code's message, else its title, else the generic copy.                                                                                             |
+| `present(problem)`                                        | `{ surface \| "silent", title?, message, action?, retryable, retryAfterSeconds?, supportText?, messageKey?, namespace?, contextUsed?, fields }`. See below.                                                   |
 | `toFormErrors<Values>(problem, { fieldMap?, fields? })` | `FormErrorPayload`: an `ApiErrorPayload` for the form helpers plus `unmatched`; codes and JSON params stay untranslated. See below.                                                                          |
 | `throwIfProblem(response)`                                | Returns an ok response, else throws `ProblemError` holding the decoded problem.                                                                                                                               |
 | `t(key, params?)`                                         | Registry-aware translator for the form helpers (`formatFieldError(error, errors.t)`). For a code or `<namespace>.<code>.message`, `params` is typed as `ParamsOf<R, C>`. Other keys pass through to `intl.t`. |
 | `t.dynamic(key, params?)`                                 | The same translator without compile-time checks, for keys only known at runtime.                                                                                                                              |
 
 Only problems the client decoded are trusted. `message`, `present` and `toFormErrors` decode any other object first, including bodies shaped like decoded problems.
+
+`present(problem)` fields:
+
+- **`title`.** The code's `title`, else the generic title of its status (`generic.<status>.title`, then `generic.<class>.title`).
+- **`message`.** Never the title again. When the code's message cannot be shown (missing, degraded or unshowable params), the generic copy stands in (`generic.<status>.message`, then `generic.<class>.message`). If that cannot render either, it is "Something went wrong." when a title shows, else the registry title, then "Something went wrong.".
+- **`supportText`.** `errors.support` with `{id}` for 5xx, unknown and `internal.unexpected` problems, and when the code's own message is not shown.
+- **`messageKey` and `namespace`.** The key `message` came from, without the namespace (`<code>.message`, `<code>.title` or `generic.<…>.message`), and its namespace. Absent for the registry title and the built-in fallback.
+- **`contextUsed`.** The context params whose value changes `message`.
+
+A message that prints a value it does not have falls back as above: an optional param that was not sent, a list count, a missing context param, a value a formatter returned `null` for.
 
 `parse(response)` decodes a fetch `Response`:
 
@@ -310,7 +332,7 @@ Only problems the client decoded are trusted. `message`, `present` and `toFormEr
 
 ### `bindErrors(registry, options?)`
 
-Returns an `ErrorBinding` for [`defineI18n({ errors })`](Core-Reference#definei18noptions): the registry plus the `createErrorClient` options other than `intl`. `defineI18n` checks `messages.errors` (or `options.namespace`) against the registry, and its result gets `errors` (a client bound to `intl`), `forLocale(locale).errors` and, from `@typedintl/core/providers/react`, [`useErrorClient()`](React-Reference#useerrorclient). The client code is only bundled by apps that call it.
+Returns an `ErrorBinding` for [`defineI18n({ errors })`](Core-Reference#definei18noptions): the registry plus the `createErrorClient` options other than `intl` (`context` included). `defineI18n` checks `messages.errors` (or the namespaces of `options.namespace` together) against the registry, and its result gets `errors` (a client bound to `intl`), `forLocale(locale).errors` and, from `@typedintl/core/providers/react`, [`useErrorClient()`](React-Reference#useerrorclient). The client code is only bundled by apps that call it.
 
 ### `errorMessages(registry, syntax?)`
 
@@ -318,21 +340,27 @@ Returns an `ErrorBinding` for [`defineI18n({ errors })`](Core-Reference#definei1
 function errorMessages<
   R extends ErrorRegistry,
   S extends string = RegisteredSyntax,
+  P extends boolean = false,
 >(
   registry: R,
   syntax?: S | { readonly id: S },
+  options?: { readonly part?: P },
 ): <const T extends ErrorCatalogBase>(
-  messages: T & CheckErrorMessages<R, T, S>,
+  messages: T &
+    (P extends true ? CheckErrorMessagePart<R, T, S> : CheckErrorMessages<R, T, S>),
 ) => T;
 ```
 
 A curried identity function that checks one locale's `errors` catalog section against the registry. Use it for every locale. It checks that:
 
 - every code has a `message` (transport codes are optional)
-- placeholders are declared, required and used as their type allows
-- `title` and `action` are param-free
-- every enum label, `generic.{client,server,network}` and `support` exist
-- no key is unknown to the registry (`ExcessErrorKeys`); `fields.*` is free
+- placeholders are declared, required (or context params) and used as their type allows; every `select` case of an enum or boolean param is one of its values or `other`, and no enum param is both printed and selected on
+- `title` and `action` use no code params
+- the label of every enum value a message prints, `generic.{client,server,network}.message` and `support` exist
+- generic copy (`generic.<class or 4xx/5xx status>.{message,title}`) uses context params only
+- no key is unknown to the registry (`ExcessErrorKeys`, numeric keys included); `fields.*` is free
+
+`{ part: true }` checks one part of a catalog spread over several namespaces: what it holds is checked as usual, but it need not hold every code, label or generic message.
 
 A string `syntax` id must name a loaded syntax, so `"icu"` needs `import "@typedintl/core/syntax/icu"`; otherwise pass the adapter. `ErrorCatalogIssues<R, T, S>` is the union of problems without the excess-key check. `CatalogHasErrorMessages<I, R>` applies that check to an intl instance.
 

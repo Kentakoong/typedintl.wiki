@@ -39,18 +39,18 @@ export const App = () => (
 
 - [Getting started](Getting-Started): install, first catalog, first `t()`, the `as const` rule and the runtime defaults
 - [Migrating](Migrating-to-typedintl): from next-intl, i18next and react-i18next, react-intl
-- [FAQ](FAQ): why `as const`, JSON versus TypeScript, bundle size, SSR, comparisons with other libraries
+- [FAQ](FAQ): why `as const`, why catalogs are TypeScript modules and not JSON, bundle size, SSR, comparisons with other libraries
 - [Troubleshooting](Troubleshooting): limits, runtime messages, slow type-checking, module setup
 
 ### Guides
 
-- [Organizing translations](Organizing-Translations): file layouts, JSON versus TypeScript catalogs, namespaces, plurals, lazy loading, TMS workflow, ICU precompilation
+- [Organizing translations](Organizing-Translations): file layouts, namespaces, plurals, lazy loading, TMS workflow, ICU precompilation
 - [Message syntax](Message-Syntax): simple, ICU and i18next syntax, parameter inference, plurals per locale, rich text
 - [Type safety](Type-Safety): exact params, `Register`, typed routes, `msg` descriptors, reading type errors
 - [Formatting](Formatting): dates, numbers, currency, relative time, lists, plurals per locale and rich text
-- [Locale detection and routing](Locale-Detection-and-Routing): detecting the locale, cookies and `Vary`, localized routes, `hreflang`, sitemaps
+- [Locale detection and routing](Locale-Detection-and-Routing): detecting the locale, locale redirects, cookies and `Vary`, other tabs, localized routes, `hreflang`, sitemaps
 - [Testing](Testing): `createTestIntl`, components with providers, missing-key assertions, snapshots, the CLI in CI
-- [CI](CI): running the checker in CI, SARIF and `compile --check`
+- [CI](CI): running the checker in CI, SARIF and the error contract checks
 
 ### Integrations
 
@@ -64,10 +64,11 @@ export const App = () => (
 ### Reference
 
 - [Core](Core-Reference): `@typedintl/core` and `@typedintl/core/config`
+- [Split namespaces](Split-Namespaces-Reference): loading only the namespaces a page renders, preloading, server rendering and hydration
 - [Formatters](Formatters-Reference): `@typedintl/core/intl`
 - [Server](Server-Reference): `@typedintl/core/server` and `@typedintl/core/server/hono`
-- [SEO](SEO-Reference): `@typedintl/core/seo`
-- [Syntaxes](Syntax-Reference): ICU, ICU runtime and i18next
+- [SEO](SEO-Reference): `@typedintl/core/seo`: localized routes, `hreflang`, sitemaps, locale names
+- [Syntaxes](Syntax-Reference): ICU (with its runtime registry and build-time entries) and i18next
 - [React](React-Reference): `@typedintl/core/providers/react` and `@typedintl/core/providers/tanstack-start`
 - [Next.js](Next.js-Reference): `@typedintl/core/providers/next` and `@typedintl/core/providers/next/proxy`
 - [Forms](Forms-Reference): `@typedintl/core/forms`
@@ -95,12 +96,15 @@ One page per entry point: signatures, option tables with defaults and short exam
 | `@typedintl/core`                                              | [Core](Core-Reference): `defineI18n`, `glob`, `createIntl`, `IntlInstance`, `IntlOf`, `t`, `msg`, `messagesOf` |
 | `@typedintl/core/config`                                       | [Core](Core-Reference#typedintlconfig): `defineConfig` for `typedintl.config.ts`                         |
 | `@typedintl/core/intl`                                         | [Formatters](Formatters-Reference)                                                                                  |
-| `@typedintl/core/server`                                       | [Server](Server-Reference): locale detection, request scope, `Vary`                                           |
+| `@typedintl/core/namespace`, `.../namespace/chunks`            | [Split namespaces](Split-Namespaces-Reference): `namespaces()`, server rendering, hydration and preload hints    |
+| `@typedintl/core/trust`                                        | [Core](Core-Reference): `trustedCatalog`                                                                         |
+| `@typedintl/core/server`                                       | [Server](Server-Reference): locale detection and redirects, request scope, `Vary`                             |
 | `@typedintl/core/server/hono`                                  | [Server](Server-Reference#typedintlcoreserverhono): Hono `i18nMiddleware`                                         |
-| `@typedintl/core/seo`                                          | [SEO](SEO-Reference): localized routes, `hreflang`, sitemaps, `lang` and `dir`                                |
-| `@typedintl/core/syntax/icu`, `.../icu/runtime`, `.../i18next` | [Syntaxes](Syntax-Reference)                                                                                  |
+| `@typedintl/core/seo`                                          | [SEO](SEO-Reference): localized routes, `hreflang`, sitemaps, `lang` and `dir`, `getLocaleName`, `pathLocale` |
+| `@typedintl/core/tabs`                                         | [Locale detection and routing](Locale-Detection-and-Routing#the-locale-in-the-browser): `syncTabs`            |
+| `@typedintl/core/syntax/icu`, `.../icu/runtime`, `.../icu/precompiled`, `.../icu/build`, `.../i18next` | [Syntaxes](Syntax-Reference)                                                       |
 | `@typedintl/core/providers/react`                              | [React](React-Reference)                                                                                      |
-| `@typedintl/core/providers/tanstack-start`                     | [React](React-Reference#tanstack-start): `localeMiddleware`                                                   |
+| `@typedintl/core/providers/tanstack-start`                     | [React](React-Reference#tanstack-start): `localeMiddleware`, `localeStep`                                     |
 | `@typedintl/core/providers/next`                               | [Next.js](Next.js-Reference): client and server entries                                                          |
 | `@typedintl/core/providers/next/proxy`                                         | [Next.js](Next.js-Reference#createproxyi18n-options): `createProxy`                                              |
 | `@typedintl/core/errors`                                       | [Errors](Errors-Reference)                                                                                    |
@@ -114,10 +118,10 @@ Each preset takes the `defineI18n()` result. These are the canonical imports; th
 
 | Framework      | Import                               | What it adds                                                                                                        |
 | -------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Hono           | `@typedintl/core/server/hono`              | `i18nMiddleware(i18n)` (locale per request, `Vary`, `Content-Language`) and `problemHandler(problems)`.             |
+| Hono           | `@typedintl/core/server/hono`              | `i18nMiddleware(i18n)` (locale per request, locale redirects, `Vary`, `Content-Language`) and `problemHandler(problems)`. |
 | Next.js        | `@typedintl/core/providers/next`           | `createNextIntl(i18n, options)`: server and client builds, `Link`, routes, `getErrorClient` / `useErrorClient`.     |
 | Next.js proxy  | `@typedintl/core/providers/next/proxy`                     | `createProxy(i18n, { routes })` for `proxy.ts`. A separate entry so the proxy bundle has no React or `next/*` code. |
-| TanStack Start | `@typedintl/core/providers/tanstack-start` | `localeMiddleware(i18n)` for `start.ts`.                                                                            |
+| TanStack Start | `@typedintl/core/providers/tanstack-start` | `localeMiddleware(i18n)` for `start.ts`, and `localeStep(i18n)` for the same decision between an app's own request steps. |
 | React (SPA)    | `@typedintl/core/providers/react`          | `defineI18n` with bound hooks and `useErrorClient`.                                                                 |
 
 ## Examples

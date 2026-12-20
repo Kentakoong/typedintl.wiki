@@ -83,6 +83,7 @@ export function App() {
 | `locale`   | Controlled locale. The subtree renders in it from the first render, including server rendering and hydration. After mount the provider calls `intl.setLocale(locale)` so the instance catches up. Load failures are never thrown; they are logged with `console.error` in development builds. |
 | `now`      | A fixed "current time" returned by `useNow()`, so server and client render the same relative dates.                                                                                                                                                                                           |
 | `timeZone` | IANA time zone of dates formatted in messages in this subtree (ICU `{d, date}` and `{t, time}`, i18next `datetime`), over the instance's `timeZone`. Without one, dates use the host's zone, which differs between the server and the browser; pass the same zone on both sides.              |
+| `namespaceSet` | The request's `createNamespaceSet(i18n)` when the server renders [namespaces](Split-Namespaces-Reference#server-rendering-createnamespaceseti18n-and-hydratenamespacesi18n-state): each `useTranslations(namespace)` below records its namespace on it, so the page sends what this request rendered with. |
 
 ```tsx group="guide"
 import { IntlProvider } from "./i18n";
@@ -115,20 +116,21 @@ When `locale` differs from the instance's active locale, the provider renders th
 - `renderToString` and Next.js server rendering output the controlled locale, not the instance's initial `defaultLocale`.
 - The client's first render matches the server HTML, so hydration has no mismatch.
 - After mount the shared instance switches with `setLocale` and the provider stops pinning. Nothing re-renders in the old locale in between, so there is no flash.
+- With namespaces, a render in a new locale starts that locale's loads at once and waits only for namespaces whose words are still missing: a switch to words that loaded already does not suspend or show the Suspense fallback.
 - Rendering never mutates the instance. A module-level instance shared by concurrent server requests stays on its initial locale.
 
 The pinned render can only show catalogs that are already in memory. With a lazy `load`, preload the locale before rendering on the server (for example `await intl.preloadLocale(locale)`, which also loads the lazy locales of its fallback chain: `fr` for `fr-CA`, `fallbackLocale`, the default locale). Until it loads, keys fall back along the chain.
 
 Once the instance has reached the controlled locale, a later `setLocale()` from `useLocale()` takes effect and holds until the `locale` prop changes again.
 
-The context value is `IntlContextValue = { intl, now }`. Read it only if you build your own hooks; prefer the hooks below.
+The context value is `IntlContextValue = { intl, now, namespaceSet }`. Read it only if you build your own hooks; prefer the hooks below. There is one context per realm (under a `Symbol.for` key), so two copies of `@typedintl/core` in one app share it, and a hook from one finds the provider of the other.
 
 ## Hooks and components
 
 | Export                       | Description                                                                                                                                                                                                                  |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `useTranslations()`          | The typed `t` function. Its identity is stable across unrelated re-renders and changes only when output can change (locale switch, namespace loaded), so it is safe in dependency arrays and as a prop of memoized children. |
-| `useTranslations(ns)`        | `t` scoped to the namespace `ns`; only the keys under `ns` type-check.                                                                                                                                                       |
+| `useTranslations(ns)`        | `t` scoped to the namespace `ns`; only the keys under `ns` type-check. `ns` is a catalog path (`"auth"`) or a [namespace](Split-Namespaces-Reference) import (`useTranslations(checkout)`, typed by its words, suspending until they load); `useTranslations(checkout, "payment")` scopes to a subtree of it. |
 | `useTranslations(promise)`   | Suspends until the promise settles (React 19 `use`), for example `intl.loadNamespace("checkout")`. Throws on React 18.                                                                                                       |
 | `useLocale()`                | `[locale, setLocale]`.                                                                                                                                                                                                       |
 | `useOnLocaleChange(cb)`      | Runs `cb(locale)` after each change of the rendered locale is committed, including a new controlled `locale`. It does not run on mount or on namespace loads. The latest `cb` is always used, so it need not be memoized.    |
@@ -181,7 +183,7 @@ export function Terms() {
 
 ## Lazy namespaces and Suspense
 
-Pass a promise to suspend until a namespace is loaded. This needs React 19's `use`: on React 18, `useTranslations(promise)` throws `[typedintl] useTranslations(promise) needs React 19`, so load the namespace before rendering and call `useTranslations("checkout")` without it. Loading a namespace also loads it for the lazy locales of the fallback chain, so a key missing in `fr` falls back to loaded text.
+An app whose namespaces are its catalog modules (`load: namespaces()`) passes the import, `useTranslations(checkout)`, and the hook suspends until its words load in the rendered locale: see [Namespaces](Split-Namespaces-Reference). With a `load` function of your own, pass a promise to suspend until a namespace is loaded. Both need React 19's `use`: on React 18 they throw `[typedintl] useTranslations needs React 19 to wait for a promise or an unloaded namespace (on React 18, preload it)`, so load the namespace before rendering and call `useTranslations("checkout")` without it. Loading a namespace also loads it for the lazy locales of the fallback chain, so a key missing in `fr` falls back to loaded text.
 
 ```tsx
 import { createIntl } from "@typedintl/core";
@@ -195,11 +197,9 @@ const en = {
 const intl = createIntl({
   defaultLocale: "en",
   locales: { en, fr: undefined },
-  // Node ESM needs the JSON import attribute; bundlers accept it too.
+  // Each locale's namespace is a TypeScript module: ./locales/fr/checkout.ts
   load: (locale, namespace) =>
-    import(`./locales/${locale}/${namespace ?? "index"}.json`, {
-      with: { type: "json" },
-    }),
+    import(`./locales/${locale}/${namespace ?? "index"}.ts`),
 });
 const { IntlProvider, useTranslations, useLocale } = createReactIntl(intl);
 
@@ -258,4 +258,4 @@ If the app has a single instance, augment the `Register` interface instead of pa
 
 ## Testing components
 
-Build a throwaway instance with `createTestIntl` and wrap the component with `createReactIntl(testIntl).IntlProvider`. Assert on `testIntl.missing` to catch keys your component asked for that do not exist.
+Build a throwaway instance with `createTestIntl` and wrap the component with `createReactIntl(testIntl).IntlProvider`. Assert on `testIntl.missing` to catch keys your component asked for that do not exist. `createTestIntl` throws on a param of the wrong kind (`strictParams: "throw"`); pass `strictParams: "warn"` or `false` for a test that passes one on purpose. See [Testing](Testing).

@@ -114,7 +114,7 @@ Behavior to know about:
 
 ### Precompiling ICU messages
 
-Most of `@typedintl/core/syntax/icu` is the ICU message parser (compare `syntax/icu` and `syntax/icu/runtime` in the [README's size table](https://github.com/Kentakoong/typedintl/blob/main/README.md#subpath-exports)). If your catalogs are known at build time, parse them during the build and ship only the evaluator.
+Most of `@typedintl/core/syntax/icu` is the ICU message parser (compare `syntax/icu` and `syntax/icu/precompiled` in the [README's size table](https://github.com/Kentakoong/typedintl/blob/main/README.md#subpath-exports)). If your catalogs are known at build time, parse them during the build and ship only the evaluator.
 
 **With a bundler, use the build plugin.** Your code keeps `icuSyntax` from `@typedintl/core/syntax/icu`. Nothing is generated or committed:
 
@@ -140,72 +140,18 @@ export default withTypedintl(
 
 The plugin reads `typedintl.config.ts` (`syntax: "icu"` and the `catalogs` pattern) and does two things:
 
-- **Per catalog module** (`.ts`, `.js` or `.json`), it extracts the strings statically (nothing runs), parses each template once with your app's own `@typedintl/core` and appends `registerCompiled(...)` from `@typedintl/core/syntax/icu/runtime` with a compact encoding of each template's IR. In large catalogs an entry reads the template from the module's own constant (`home.title`) instead of repeating it, when that provably yields the same string and makes the gzipped chunk smaller. Unchanged modules are not processed again (the client, SSR and edge builds share the work), and Vite skips every module outside the catalog directories without calling the plugin. The module's exports and types do not change. A lazily loaded locale or namespace chunk therefore carries its own IR, and the main bundle carries only the default locale's IR. The registry is realm-global and keyed by template string, so it is safe under SSR with many locales at once.
+- **Per catalog module** (`.ts`, `.js`), it extracts the strings statically (nothing runs), parses each template once with your app's own `@typedintl/core` and appends `registerCompiled(...)` from `@typedintl/core/syntax/icu/runtime` with a compact encoding of each template's IR. In large catalogs an entry reads the template from the module's own constant (`home.title`) instead of repeating it, when that provably yields the same string and makes the gzipped chunk smaller. Unchanged modules are not processed again (the client, SSR and edge builds share the work), and Vite skips every module outside the catalog directories without calling the plugin. The module's exports and types do not change. A lazily loaded locale or namespace chunk therefore carries its own IR, and the main bundle carries only the default locale's IR. The registry is realm-global and keyed by template string, so it is safe under SSR with many locales at once.
 - **In application code**, it resolves the exact specifier `@typedintl/core/syntax/icu` to `@typedintl/core/syntax/icu/precompiled`: the same exports (`icuSyntax`, `createICUSyntax`, ...), without the parser, reading IR from that registry. Vite does this in `resolveId` for client and SSR builds, except for imports from `node_modules` (dependencies are pre-bundled without plugins in dev, so the build matches), from inside the `@typedintl/core` package, and from the `exclude` globs. Next uses webpack `resolve.alias` (`"@typedintl/core/syntax/icu$"`) and Turbopack `resolveAlias`; importers in `node_modules` (webpack, and Turbopack on Next 16) and `exclude`d importers are rewritten to import the real parser. Under Vitest the Vite plugin does not alias by default, so tests that format inline messages keep working.
 
 An invalid ICU message fails the build at its catalog `file:line:column`, and in `vite dev` it shows in the error overlay. Catalog edits hot-reload like any module. Remove the plugin and everything still works, with the parser bundled. `typedintl({ precompile: false })` and `withTypedintl(config, { precompile: false })` keep the parser and only check ICU syntax.
 
 Limits:
 
-- **Statically readable catalogs.** String literals, template literals without `${}`, top-level `const`s, spreads, `Object.freeze`, `composeCatalogs`, `errorMessages(registry)({...})`, and imports or re-exports from other catalog modules are read. JSON catalogs always are. Anything else (a function call, `${}`, an import from a non-catalog module, `let`/`var`, a top-level statement such as `Object.assign(messages, ...)`, destructured, `enum` or `class` exports) cannot be fully precompiled. The plugin warns, and that one module imports the parser and, when it loads, parses the strings the build could not see. It stays correct but is larger.
-- **Catalogs outside the app.** `../` globs work while the files stay inside the workspace root. If a listed catalog cannot be precompiled (outside the workspace, or not a `.ts`/`.js`/`.json` module), the plugin warns and turns precompilation off for the app.
+- **Statically readable catalogs.** String literals, template literals without `${}`, top-level `const`s, spreads, `Object.freeze`, `composeCatalogs`, `errorMessages(registry)({...})`, and imports or re-exports from other catalog modules are read. Anything else (a function call, `${}`, an import from a non-catalog module, `let`/`var`, a top-level statement such as `Object.assign(messages, ...)`, destructured, `enum` or `class` exports) cannot be fully precompiled. The plugin warns, and that one module imports the parser and, when it loads, parses the strings the build could not see. It stays correct but is larger.
+- **Catalogs outside the app.** `../` globs work while the files stay inside the workspace root. If a listed catalog cannot be precompiled (outside the workspace, or not a `.ts`/`.js` module), the plugin warns and turns precompilation off for the app.
 - **Strings that are not in a catalog module**, such as strings loaded from a TMS at runtime, are not in the registry. `t()` reports them as a `"format-error"` (`ICUNotCompiledError`) and uses the fallback chain. Put the modules that format such strings in the plugin's `exclude` option (they keep the parser), or set `precompile: false`.
 
-**Without a bundler** (Node services, tests, other build tools), parse the catalogs once with the CLI and ship only the evaluator:
-
-```bash
-typedintl compile            # writes src/i18n/icu.compiled.ts (config: "compileOut", or --out)
-```
-
-```ts group="compiled"
-// src/i18n/icu.compiled.ts
-// Generated by `typedintl compile`. Do not edit; re-run the command after changing catalogs.
-import type { ICUCompiledMessages } from "@typedintl/core/syntax/icu/runtime";
-
-export const compiled: ICUCompiledMessages = {
-  version: 1,
-  messages: {
-    // one entry per ICU template: template string → parsed IR
-  },
-};
-```
-
-```ts group="compiled"
-// src/i18n/intl.ts
-import { createIntl } from "@typedintl/core";
-import { createICURuntimeSyntax } from "@typedintl/core/syntax/icu/runtime"; // no ICU parser
-import { compiled } from "./icu.compiled.js";
-
-const en = {
-  inbox: "{count, plural, one {# message} other {# messages}}",
-} as const;
-const th = { inbox: "{count, plural, other {# ข้อความ}}" } as const;
-
-export const intl = createIntl({
-  defaultLocale: "en",
-  locales: { en, th },
-  syntax: createICURuntimeSyntax({ compiled }),
-});
-
-intl.t("inbox", { count: 2 }); // "2 messages", formatted without the parser
-```
-
-Your catalogs stay the source of truth: the runtime syntax has the same id (`"icu"`) and the same parameter types as `icuSyntax`, so `t()` is still checked against your `as const` catalogs with no casts. It also takes `styles`, `timeZone`, `cacheSize` and `memoSize`, and formats every message exactly like `icuSyntax`.
-
-`compiled` is `{ version, messages }`, a JSON-serializable map from template string to IR. Plain strings are not in it (they need no parsing). A `version` that does not match the installed runtime throws at creation, telling you to re-run the command.
-
-**Templates missing from the map**, such as strings loaded from a TMS at runtime or a catalog edited without recompiling, make `format()` throw `ICUNotCompiledError`. `t()` does not throw: `createIntl` reports `reason: "format-error"` to `onMissing` and continues down the fallback chain. To parse such strings instead, pass a parser and accept its size:
-
-```ts group="compiled"
-// src/i18n/syntax-with-parser.ts
-import { parseICU } from "@typedintl/core/syntax/icu";
-import { createICURuntimeSyntax } from "@typedintl/core/syntax/icu/runtime";
-import { compiled } from "./icu.compiled.js";
-
-export const syntax = createICURuntimeSyntax({ compiled, parse: parseICU });
-```
-
-Run `typedintl compile --check` in CI to catch a stale file ([CI](CI#keep-precompiled-icu-messages-fresh)). See [CLI](CLI-Reference#typedintl-compile) for options.
+**Without a bundler** (Node services, tests, other build tools), `icuSyntax` parses each template when it first formats it and caches the result. It formats as fast as precompiled messages; the parser stays in the bundle. Run Node with `--import @typedintl/cli/register` to read namespace words like the plugins do.
 
 ### `msg` with ICU
 

@@ -38,7 +38,7 @@ The action never runs an unpinned `latest`:
 2. Otherwise `npx --yes @typedintl/cli@<version>`, with the version from the `version` input, then your lockfile (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lock`), then the range in `package.json`.
 3. Otherwise the step fails and asks you to add `@typedintl/cli` as a devDependency.
 
-Install `@typedintl/cli` (and `@typedintl/core`, its peer dependency) as dev dependencies so that CI runs the version your lockfile pins.
+Install `@typedintl/cli` (and `@typedintl/core`, its peer dependency of the same version) so that CI runs the version your lockfile pins. Both packages release together at one version; a CLI paired with another version of core fails at install, as your package manager reports the unmet peer dependency.
 
 ### Extra arguments
 
@@ -132,15 +132,21 @@ In a monorepo, run it for the package with `--cwd packages/web` (or a `working-d
 }
 ```
 
-### Keep precompiled ICU messages fresh
+Keys built from variables (`` t(`status.${status}`) ``) are checked through their TypeScript types, with the project's own `typescript` and `tsconfig.json`. Install `typescript` in the CI job as you do locally: when the types cannot be read, `check` resolves those keys by their syntax alone and reports `key-types-unread`, a warning that fails `--fail-on-warnings` and `--strict`. See [Keys built from variables](CLI-Reference#keys-built-from-variables).
 
-If you ship [precompiled ICU messages](Message-Syntax#precompiling-icu-messages), fail the build when someone edits a catalog without re-running `typedintl compile`:
+To keep the report as a build artifact, add `--report-file typedintl.txt`: it writes the report as printed (same `--format`, no colors), whether the check passes or fails.
 
-```yaml
-- run: pnpm exec typedintl compile --check
+### Git hooks and task caches
+
+`--files` reports, and fails on, only the findings in the files you name, while the whole project is still read, so a pre-commit hook stays relevant to the change:
+
+```bash
+pnpm exec typedintl check --files $(git diff --cached --name-only --diff-filter=ACMR)
 ```
 
-It writes nothing and exits 1 when the generated module is missing or stale (and on invalid ICU), naming the file to regenerate. Locally, run `typedintl compile` before `build` (for example in a `prebuild` script).
+A catalog also reports its namespace's files in the other languages and the sources that read it, and a source file the catalogs of the namespaces it reads. A package that holds only copy can run `typedintl check --catalogs-only`, which scans no source file.
+
+For a task runner's cache, `typedintl check --print-inputs` prints the globs the check reads (configs and their bases, catalogs, sources, the tsconfig files key types read, registries and the `customRules` module), and `--print-inputs=turbo` prints them as the entries of a `turbo.json` task's `inputs`. An unchanged check is then replayed from the cache. See [Git hooks, task caches and reports](CLI-Reference#git-hooks-task-caches-and-reports).
 
 ### Keep the error contract in sync
 
@@ -151,13 +157,15 @@ If you generate code from an [error registry](Error-Contract), check it the same
 - run: pnpm exec typedintl contract check --format github
 ```
 
+`contract check` fails when the vendored registry differs from the lock's `fileSha256` by any byte, so a hand edit to a title or an extension fails too; a lock without `fileSha256` fails until you run `typedintl contract pull --frozen` once to record it. A job that pulls the registry itself pins it with `contract pull --frozen`, which refuses a git source that resolved to another commit and a source or vendored file whose hash differs from the lock, or with `--expect-sha256 <hex>`. See [`typedintl contract`](CLI-Reference#typedintl-contract).
+
 ## Pull requests that import translations
 
-When a TMS integration or a translator opens a pull request with imported catalogs (`typedintl import`), the same job protects you: a missing key, a dropped placeholder or a missing plural category fails the build. `import` leaves untranslated and fuzzy entries out of the catalog by default, so they show up here as `missing-key` instead of passing as empty or source-language strings. Run `typedintl compile --check` in the same job if you precompile ICU. See [Working with translators](Organizing-Translations#working-with-translators).
+When a TMS integration or a translator opens a pull request with imported translations (`typedintl import`), the same job protects you: a missing key, a dropped placeholder or a missing plural category fails the build. `import` leaves untranslated and fuzzy entries out of the language files by default, so they show up here as `missing-key` instead of passing as empty or source-language strings. See [Working with translators](Organizing-Translations#working-with-translators).
 
 ## Recommended setup
 
 1. Commit a `typedintl.config.ts` or `typedintl.config.json` so CI and local runs agree (their defaults differ; a JSON config rejects unknown keys). See [CLI](CLI-Reference#configuration).
 2. Add `@typedintl/cli` to `devDependencies` (next to `@typedintl/core`, its peer dependency).
-3. Type your non-default locales with `LocaleShape` so the compiler already catches missing keys (see [Getting started](Getting-Started#type-every-other-locale-with-localeshape)), and let `typedintl check` catch what types cannot: unused keys, placeholder mismatches, call-site params for JSON catalogs, plural categories and hardcoded text.
+3. Write every other language's file as `satisfies TranslationOf<typeof ns>` (or type in-code catalogs with `LocaleShape`) so the compiler already catches missing keys (see [Organizing translations](Organizing-Translations#one-folder-per-locale-one-module-per-namespace)), and let `typedintl check` catch what types cannot: unused keys, placeholder mismatches, plural categories, empty messages and hardcoded text.
 4. Start with `warning` severities, fix the backlog, then turn on `--fail-on-warnings`.

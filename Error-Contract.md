@@ -67,8 +67,8 @@ Every param type has exactly one JSON encoding. Decoded params stay JSON-native 
 | `p.number()`          | finite number                                 | `number`                          | `number`                                           |
 | `p.string()`          | string                                        | `string`                          | `string`: `{s}`, `select`                          |
 | `p.boolean()`         | `true` / `false`                              | `boolean`                         | `"true" \| "false"`: `select`                      |
-| `p.enum("name")`      | one of the enum values                        | the values (plus unknown strings) | label from `errors.enums.<name>.<value>`           |
-| `p.list(of)`          | array                                         | `readonly T[]`                    | `Intl.ListFormat` string                           |
+| `p.enum("name")`      | one of the enum values                        | the values (plus unknown strings) | `{x}`: label from `errors.enums.<name>.<value>`; `select`: the wire value |
+| `p.list(of)`          | array                                         | `readonly T[]`                    | `Intl.ListFormat` string, plus its length as `{xCount}` |
 | `p.object(fields)`    | object (only as a list item)                  | object                            | rendered through its first field inside a list     |
 | `p.datetime()`        | RFC 3339 UTC, `"2026-09-30T16:59:59Z"`        | `DateTimeString`                  | date and time in the viewer's (or `timeZone`) zone |
 | `p.date()`            | `"YYYY-MM-DD"`                                | `PlainDateString`                 | calendar date                                      |
@@ -77,7 +77,54 @@ Every param type has exactly one JSON encoding. Decoded params stay JSON-native 
 | `p.bytes()`           | non-negative integer                          | `number`                          | localized size (`1.5 kB`)                          |
 | `p.currency()`        | ISO 4217 code                                 | `CurrencyCode`                    | localized currency name                            |
 
-Formatted types (enum, list, datetime, date, duration, money, bytes, currency) reach ICU as finished strings, so write them as plain `{x}`, never `{x, number}` or `{x, date}`.
+Formatted types (enum, list, datetime, date, duration, money, bytes, currency) reach ICU as finished strings, so write them as plain `{x}`, never `{x, number}` or `{x, date}`. Dates use the locale's own calendar and digits, as `{d, date}` does in a message: a Thai date shows the Buddhist year.
+
+Two exceptions read the raw value:
+
+- **Enum select.** A `select` on an enum param gets the wire value, so `{reason, select, expired {…} used {…} other {…}}` works. A value the client's registry does not know yet (a newer server) reaches `other` instead of dropping the message. A message prints an enum param (its label) or selects on it (its wire value), never both. Every case must be a value of the enum or `other`; on a boolean param, `true`, `false` or `other`.
+- **List count.** Each list param `x` also gives `{xCount}`, its length, for a plural: `{courses} {coursesCount, plural, one {uses} other {use}} this.` It is an integer, optional when the list is, and a declared param of that name wins. `MessageArgsOf` includes it; `MessageParamDefsOf<R, C>` gives a code's params with the counts.
+
+### Context params
+
+Some values only the client knows: a product name, a seat limit, whether the screen holds unsaved work. Declare them as `context`, and the client fills them in for every message:
+
+```ts nocheck
+const apiErrors = defineErrors({
+  name: "example-api",
+  version: "1.0.0",
+  domains: ["billing"],
+  context: { productName: p.string(), unsavedWork: p.boolean() },
+  codes: { "billing.seat_limit": { status: 409, params: { limit: p.integer() } } },
+});
+
+createErrorClient(apiErrors, {
+  intl,
+  context: () => ({ productName: org.productName, unsavedWork: form.dirty }),
+});
+```
+
+Context params work like this:
+
+- Every message, title, action, generic message and support text may use them, typed by their declared types.
+- A server never sends them and cannot override them.
+- `context` is an object, or a function read on every message. It is required when the registry declares context params.
+- A param the option does not give (missing, of the wrong type, or the function throws) is reported as `invalid-context`. A message that uses it falls back instead of showing a raw `{placeholder}`.
+- They are not part of the contract hash. `contract diff` lists their changes as `client` changes, outside the version bump check.
+
+A registry pulled from a server has no context params. Wrap it in a client registry:
+
+```ts nocheck
+export const clientErrors = defineErrors({
+  name: apiErrors.name,
+  version: apiErrors.version,
+  domains: [],
+  extends: [apiErrors],
+  codes: {},
+  context: { productName: p.string(), unsavedWork: p.boolean() },
+});
+```
+
+The wrapper keeps the server's name, version, hash and `extensions`: a registry that extends exactly one other, with no `extensions` of its own, keeps that one's. Its type keeps them too, so `codeFromLegacyNumber` and `codeListField` work on the wrapper. So `contract check`, `contract diff` and the `Typedintl-Contract` skew check still match. Point the config's `errors.registry` at the wrapper, so `typedintl check` and the client read the same params.
 
 On the server, `datetime` takes a `Date` or a `DateTimeString`, `date` takes a `PlainDateString` and `currency` takes an uppercase `CurrencyCode`. Some values pass the types but break the contract: a negative `bytes` or `durationSeconds`, a fractional `amountMinor`, `NaN`, a `bigint`, an impossible date. `toBody` rejects those and sends `internal.unexpected`.
 
@@ -141,9 +188,13 @@ export const errors = errorMessages(
     length_unit: { characters: "characters", items: "items" },
   },
   generic: {
-    client: "That didn't work. Check and try again.",
-    server: "Something went wrong on our side.",
-    network: "You appear to be offline.",
+    client: { message: "That didn't work. Check and try again." },
+    server: {
+      title: "Something went wrong",
+      message: "Something went wrong on our side.",
+    },
+    network: { title: "You're offline", message: "Check your connection." },
+    404: { title: "Not found", message: "This doesn't exist or was deleted." },
   },
   support: "Error ID: {id}",
 });
@@ -151,12 +202,14 @@ export const errors = errorMessages(
 
 The checker:
 
-- requires a `message` for every code (transport codes are optional and fall back to `generic`)
-- allows only declared, required params in messages
-- checks how each placeholder is used against its param type
-- keeps `title` and `action` param-free, because they render degraded problems
-- requires every enum label, plus `generic.{client,server,network}` and `support`
-- rejects keys the registry does not know: a stale code that was removed, a misspelled code or part (`messge`), an enum value that does not exist. `fields.*` is free for field labels.
+- requires a `message` for every code (transport codes are optional and fall back to the generic copy)
+- allows only declared, required params (and context params) in messages
+- checks how each placeholder is used against its param type, and every `select` case of an enum or boolean param
+- keeps `title` and `action` free of code params, because they render degraded problems; they may use context params
+- requires the label of every enum value that a message prints (an enum that messages only select on, or never use, needs none)
+- requires `generic.{client,server,network}.message` and `support`
+- lets generic copy (`generic.<class or status>.{message,title}`) use context params only, since it stands in for any problem
+- rejects keys the registry does not know: a stale code that was removed, a misspelled code or part (`messge`), an enum value that does not exist, a generic key that is no class or 4xx/5xx status (`generic.600`), quoted or not. `fields.*` is free for field labels.
 
 Mistakes are type errors that name the key:
 
@@ -170,6 +223,25 @@ Property '"[typedintl] errors.credits.gone.message is not in the contract (a sta
 Pass the syntax adapter (`icuSyntax`), or a syntax id whose module the program imports (`"icu"` after `import "@typedintl/core/syntax/icu"`). The id of a syntax that is not loaded is a type error, because its placeholders could not be checked.
 
 Write every locale's errors catalog with `errorMessages`, not as `LocaleShape<typeof en>`. `LocaleShape` only checks that the keys match. It accepts `{emial}` and keeps stale codes. `createErrorClient` and `defineI18n({ errors })` check the default catalog again. `typedintl check` checks every locale, JSON catalogs included.
+
+### Generic copy
+
+Generic copy stands in when a code's own message cannot be shown: an unknown code, a degraded problem, a transport code without a message, or a message whose params cannot be shown. Each entry is `{ message, title? }`:
+
+- under a status class: `generic.client` (4xx), `generic.server` (5xx, and any other status: none, 0, 1xx to 3xx, 600 and up), `generic.network` (`network.*` codes). Every catalog needs the three messages.
+- under a 4xx or 5xx status, such as `generic.404` or `generic.409`, tried before its class.
+
+A problem is matched by its own status, else its code's registry status. `network.*` codes use `generic.network` only.
+
+### Spreading messages over namespaces
+
+A page can load only the error messages it needs. Pass a list of namespaces to read each key from the first that has it, for example the generic copy in a small shared namespace and every code's message in a larger one:
+
+```ts nocheck
+bindErrors(apiErrors, { namespace: [errors, sharedErrors] });
+```
+
+`defineI18n({ errors })` checks that the namespaces together hold every code. Check each part where it is written with `errorMessages(registry, syntax, { part: true })`: what a part holds must fit the registry, but it need not hold everything. `useErrorClient` waits for every namespace in the list.
 
 ## Backend
 
@@ -327,8 +399,8 @@ export async function buyCredits(): Promise<string | undefined> {
       "credits missing",
     );
   }
-  const { message, supportText } = errorClient.present(problem);
-  return supportText === undefined ? message : `${message} ${supportText}`;
+  const { title, message, supportText } = errorClient.present(problem);
+  return [title, message, supportText].filter(Boolean).join(" ");
 }
 ```
 
@@ -337,16 +409,75 @@ export async function buyCredits(): Promise<string | undefined> {
 | Kind       | When                                                         | Renders                                     |
 | ---------- | ------------------------------------------------------------ | ------------------------------------------- |
 | `known`    | The code is in the registry and every required param decoded | `errors.<code>.message` with formatted args |
-| `degraded` | Registry code, but a required param is missing or ill-typed  | `errors.<code>.title`, else `generic`       |
-| `unknown`  | The code is not in the registry (or there is none)           | `generic.client` / `server` / `network`     |
+| `degraded` | Registry code, but a required param is missing or ill-typed  | title `errors.<code>.title`, message from the generic copy |
+| `unknown`  | The code is not in the registry (or there is none)           | `generic.<status>`, else `generic.client` / `server` / `network` |
 
-Decode rules: unknown extra params are dropped. Only problems the client decoded itself are trusted. A response body or a `ProblemError` payload shaped like a decoded problem (`kind: "known"`) is decoded again, and so is an object passed straight to `message()`, `present()` or `toFormErrors()`. An unknown enum value does not degrade; it is kept, reported through `onIssue`, and labeled with `errors.enums.<enum>._other`. A fetch `TypeError` becomes `network.offline`, `AbortError` becomes `network.aborted` (presented as `"silent"`), `TimeoutError` becomes `network.timeout`, and a 5xx that does not decode to a registry code becomes `internal.unexpected`. An empty or non-JSON error body (a proxy's HTML page, say) decodes like a body nothing reads: `unknown` with the response's status for a 4xx, `internal.unexpected` for a 5xx. `response.invalid` is only for an unreadable body on a status that is not an error. `supportText` (`errors.support` with `{id}`) is set for 5xx, unknown and `internal.unexpected` problems; the id is the request id, or a generated `c_…` reference.
+`present()` titles a problem by its code's `title`, else by the generic title of its status. Its message never repeats the title: when the code's message cannot be shown, the generic copy stands in under the code's title, and when a title shows and no generic copy renders either, it is "Something went wrong.". Without a title to show, the registry title comes before that. `message()` gives one line without a title, so it still falls back to the title.
+
+A message also falls back, never showing a raw `{x}` or `# items`, when it prints a value it does not have:
+
+- an optional param that was not sent;
+- the `{xCount}` of a list that was not sent;
+- a context param the context lacks;
+- a value a formatter returned `null` for.
+
+A message that does not print the value is shown as usual.
+
+`presentation.messageKey` names the catalog key the message came from, without the namespace: `<code>.message`, `<code>.title` or `generic.<status or class>.message`. `presentation.namespace` names the namespace. Both are absent for the registry title or the built-in fallback.
+
+Copy that depends on the screen is a context param:
+
+```ts
+export const generic = {
+  409: {
+    title: "Changed since you opened it",
+    message:
+      "{unsavedWork, select, true {Your edits are kept. Save them before you refresh.} other {Refresh the page and try again.}}",
+  },
+};
+```
+
+`presentation.contextUsed` lists the context params whose value changes the shown message (here `["unsavedWork"]`), so a screen can tell that the message gives such advice. The client finds them by rendering the message with probe values, so it needs no declaration. It probes:
+
+- each enum value and both booleans;
+- `0`, `1` and `2` for a number;
+- the current value of every param.
+
+A string `select` case that the current value does not pick is not seen.
+
+Decode rules: unknown extra params are dropped. Only problems the client decoded itself are trusted. A response body or a `ProblemError` payload shaped like a decoded problem (`kind: "known"`) is decoded again, and so is an object passed straight to `message()`, `present()` or `toFormErrors()`. An unknown enum value does not degrade; it is kept, reported through `onIssue`, and labeled with `errors.enums.<enum>._other`. A fetch `TypeError` becomes `network.offline`, `AbortError` becomes `network.aborted` (presented as `"silent"`), `TimeoutError` becomes `network.timeout`, and a 5xx that does not decode to a registry code becomes `internal.unexpected`. An empty or non-JSON error body (a proxy's HTML page, say) decodes like a body nothing reads: `unknown` with the response's status for a 4xx, `internal.unexpected` for a 5xx. `response.invalid` is only for an unreadable body on a status that is not an error. `supportText` (`errors.support` with `{id}`) is set when the person can only report the problem: 5xx, unknown and `internal.unexpected` problems, and a problem whose own message cannot be shown. The id is the request id, or a generated `c_…` reference.
 
 `retryable` comes from the wire, else from the registry's default for the code. When neither applies (an unknown code, or a 5xx that did not decode), it is `true` only for 408, 425, 429, 502, 503 and 504. A `Retry-After` header (seconds or an HTTP date) fills `retryAfterSeconds` when the body has no `retryAfter`.
 
 `errorClient.from(error)` on a `ProblemError` from `problems.problem()` in the same process (an SSR loader, an error boundary) decodes the document `toBody` would send, so it gives the same problem as the network response would: undeclared params dropped, `detail` only when allowed. A throwing `onIssue` or `supportId` callback never breaks decoding.
 
-`onIssue` reports `unknown-code`, `invalid-params`, `unknown-enum-value`, `missing-message` and `contract-skew` (the server's `Typedintl-Contract` header differs from the client registry).
+`onIssue` reports `unknown-code`, `invalid-params`, `unknown-enum-value`, `missing-message`, `contract-skew` (the server's `Typedintl-Contract` header differs from the client registry) and `invalid-context` (the `context` option did not give a context param).
+
+`formatters` replaces the built-in formatter of a param type, so an error writes values as the rest of the app does: a 24-hour clock, minutes rounded, a fixed calendar. The replaceable types are `datetime`, `date`, `duration_seconds`, `money`, `bytes`, `currency` and `list`.
+
+```ts nocheck
+createErrorClient(apiErrors, {
+  intl,
+  timeZone: () => viewer.timeZone,
+  formatters: {
+    datetime: (value, { locale, timeZone }) =>
+      new Intl.DateTimeFormat(locale, {
+        dateStyle: "medium",
+        timeStyle: "short",
+        hourCycle: "h23",
+        timeZone,
+      }).format(new Date(value)),
+  },
+});
+```
+
+A formatter can return three things:
+
+- a string, the text;
+- `undefined` (or a throw), for the built-in formatter;
+- `null`, to hide the value: a message that prints it falls back.
+
+Only the object's own properties count. `timeZone` is a zone, or a function read for every message. The built-in formatters write a zone the runtime does not know in the viewer's; a replacement gets the zone as given.
 
 Problems are plain JSON. `problemSerializer` carries a `ProblemError` across SSR boundaries, such as TanStack Start's `createSerializationAdapter` or Next server actions:
 
@@ -393,14 +524,16 @@ export function CheckoutError({
   readonly problem: Problem<typeof apiErrors>;
 }) {
   const errors = useErrorClient();
-  const { message, supportText } = useMemo(
+  const { title, message, supportText } = useMemo(
     () => errors.present(problem),
     [errors, problem],
   );
   return (
-    <p role="alert">
-      {supportText === undefined ? message : `${message} ${supportText}`}
-    </p>
+    <div role="alert">
+      {title === undefined ? null : <strong>{title}</strong>}
+      <p>{message}</p>
+      {supportText === undefined ? null : <small>{supportText}</small>}
+    </div>
   );
 }
 ```
@@ -574,19 +707,21 @@ export default defineConfig({
 });
 ```
 
-A TypeScript registry is imported with Node's type stripping, like the config. The `errors` section is then matched against the registry instead of the source: `errors.<code>.{message,title,action}`, `errors.enums.*`, `errors.generic.*` and `errors.support` are never reported as unused (`message(problem)` looks them up by code), so `ignoreUnused: ["errors.*"]` is no longer needed. The rules:
+A TypeScript registry is imported with Node's type stripping, like the config. The `errors` section is then matched against the registry instead of the source: `errors.<code>.{message,title,action}`, `errors.enums.*`, `errors.generic.<class or status>.{message,title}` and `errors.support` are never reported as unused (`message(problem)` looks them up by code), so `ignoreUnused: ["errors.*"]` is no longer needed. The rules:
+
+`errors.namespace` takes a list too, and `errors` takes a list of `{ registry, namespace }` for a project that renders the errors of several APIs. `typedintl check` checks every registry against its namespaces. A message missing from all of them is reported under the first. A key a later namespace repeats is reported, since it is never shown. A namespace shared by two registries is orphaned only where neither knows a key. A `.ts` registry may be a client wrapper that adds context params (see [Context params](#context-params)).
 
 | Rule                              | Default | Reports                                                                                     |
 | --------------------------------- | ------- | ------------------------------------------------------------------------------------------- |
 | `error-message-missing`           | error   | A code (transport codes excepted) without `errors.<code>.message` in a locale.              |
-| `error-message-orphan`            | warning | A message for a code that is not in the registry, or a key other than message/title/action. |
+| `error-message-orphan`            | warning | A message for a code that is not in the registry, a key other than message/title/action, a malformed `generic.*` key (a string at `generic.client` is told to move under `.message`), or a key an earlier namespace already holds. |
 | `error-param-undeclared`          | error   | A message that uses a `{param}` its code does not declare.                                  |
 | `error-param-optional-in-message` | error   | A message that uses an optional param (it may be absent at runtime).                        |
 | `error-param-type-mismatch`       | error   | A placeholder formatted in a way its param type does not allow (table below).               |
-| `error-enum-label-missing`        | error   | An enum value without `errors.enums.<enum>.<value>` in a locale.                            |
+| `error-enum-label-missing`        | error   | An enum that a locale's messages print without `errors.enums.<enum>.<value>` there.         |
 | `error-registry-invalid`          | error   | The registry cannot be loaded or fails validation; the other error rules are skipped.       |
-| `error-generic-missing`           | warning | `errors.generic.client`, `.server`, `.network` or `errors.support` missing in a locale.     |
-| `error-title-has-params`          | error   | A `title` or `action` with a placeholder (they render without params).                      |
+| `error-generic-missing`           | warning | `errors.generic.client.message`, `.server.message`, `.network.message` or `errors.support` missing in a locale. |
+| `error-title-has-params`          | error   | A `title`, `action` or generic copy with a placeholder other than a context param (they render without code params). |
 | `error-action-parity`             | error   | An `action` that exists in a locale but not in the default locale.                          |
 
 When the default locale has a message and another locale lacks it, `missing-key` reports it, as for any key.
@@ -603,3 +738,5 @@ When the default locale has a message and another locale lacks it, `missing-key`
 | `enum`, `list`, `datetime`, `date`, `duration_seconds`, `money`, `bytes`, `currency` | `{x}`                                                           |
 
 So `{total, number}` on a `money` param, `{at, date}` on a `datetime` and `{name, plural, …}` on a `string` are errors.
+
+A `select` on an enum param is allowed (it sees the wire value). `typedintl check` reports a case that is not a value of the enum, or a boolean's `true`, `false` or `other`, in code messages and generic copy alike, and a message that both prints an enum param and selects on it.

@@ -2,8 +2,8 @@ This guide covers how to pick the locale of a request, tell caches about it, bui
 
 Two framework-independent subpaths cover everything between an incoming request and a localized page:
 
-- `@typedintl/core/server` detects the locale of a Web-standard `Request`, builds `Vary` and cookie headers, and carries the locale through async code.
-- `@typedintl/core/seo` builds localized route tables, `hreflang` metadata and sitemap entries.
+- `@typedintl/core/server` detects the locale of a Web-standard `Request`, redirects a page to the URL that names its locale, builds `Vary` and cookie headers, and carries the locale through async code.
+- `@typedintl/core/seo` builds localized route tables, `hreflang` metadata and sitemap entries, names locales and reads the locale of a path.
 
 Neither depends on React or Next.js. They work in Node 22.12+, Bun, Deno, Cloudflare Workers and any other runtime with `Request`, `Response` and `Headers`. (`runWithLocale` uses `node:async_hooks`, which those runtimes provide or polyfill.)
 
@@ -30,7 +30,7 @@ export function pick(request: Request) {
 Priority, first match wins:
 
 1. **`preferred`**: an explicit choice you pass in (for example from a user's account settings). Pass `null` or omit it to skip.
-2. **`path`**: the first path segment, when it is exactly one of `locales` (case-insensitively): `/fr/about` gives `fr`, `/fr-route` and `/french` give nothing. Disable with `ignorePath`.
+2. **`path`**: the first path segment after `basePath` (default: the site root), when it is exactly one of `locales` (case-insensitively): `/fr/about` gives `fr`, `/fr-route`, `/french` and `/en_US` give nothing. With `basePath: "/admin"`, `/admin/fr/about` gives `fr` and a path outside `/admin` gives nothing. Disable with `ignorePath`.
 3. **`cookie`**: the cookie named `cookieName` (default `"locale"`). Disable with `ignoreCookie`.
 4. **`accept-language`**: the `Accept-Language` header. Disable with `ignoreAcceptLanguage`.
 5. **`default`**: `defaultLocale`.
@@ -41,15 +41,17 @@ Other options: `pathname` replaces the pathname parsed from `request.url`.
 
 Matching is done by an in-house RFC 4647 style matcher, not by a general-purpose negotiation library:
 
-- Tags are canonicalized (`EN-us` becomes `en-US`). Invalid tags, `*` and `_` separators are ignored.
+- Tags are canonicalized (`EN-us` becomes `en-US`), and `_` reads as `-` in `preferred`, the cookie and `Accept-Language` (`th_TH` is `th-TH`, `FR_ca` matches `fr`), as a Unicode locale identifier allows. A path segment stays strict: `/en_US` is a page, not `en-US`. Invalid tags and `*` are ignored.
 - Lookup tries the exact tag, then progressively shorter tags (`fr-CA` then `fr`).
 - It **never crosses scripts**. A request for `zh-TW` (Traditional) does not match a supported `zh` or `zh-Hans` (Simplified), and `sr-Latn` does not match `sr-Cyrl`. The script is inferred with `Intl.Locale#maximize`, so `zh-TW` is Hant and `zh-CN` is Hans.
+- A bare language after a tag of the same language reads in that tag's script. Browsers send `zh-TW,zh;q=0.9`: that `zh` means Traditional Chinese, so it picks a `zh-TW`, `zh-HK` or `zh-Hant` locale when the app has one and otherwise moves on to the next language or the default, never to `zh-CN`. The same holds for every language written in more than one script (`sr-Latn,sr` never picks a Cyrillic `sr`). To serve those visitors Chinese, add a Traditional Chinese locale. `matchLocale` and `ready()` (`navigator.languages`) apply the same rules.
+- Escapes of unreserved characters in the path are decoded before the locale segment, the base path and `ignoredPaths` are matched (RFC 3986: `/%74h/x` is `/th/x`); an encoded `%2F` never becomes a separator.
 - Within the same language and script, the closest supported locale wins, preferring the same region, then your default locale, then declaration order.
 - `Accept-Language` is parsed with `q` values (`q=0` is dropped), capped at 4096 characters and 32 entries, and results are cached per header string.
 
-Helpers for your own code: `parseAcceptLanguage(header)`, `canonicalizeLocale(tag)` and `isValidLocale(value, supported?)`.
+Helpers for your own code: `parseAcceptLanguage(header)`, `canonicalizeLocale(tag)`, `matchLocale(preferred, locales, defaultLocale)` and `isValidLocale(value, supported?)`.
 
-`isValidLocale(value)` checks that `value` is a well-formed BCP 47 tag. With a `supported` list it also checks that `value` is exactly one of them (`"FR"` is not `"fr"`), and narrows `value` to that union, so it is safe to pass on to `setLocale`. A `string` that fails the check stays a `string`. Use `detectLocale` when you want case-insensitive negotiation instead.
+`isValidLocale(value)` checks that `value` is a well-formed BCP 47 tag written with `-` (`"en_US"` fails). With a `supported` list it also checks that `value` is exactly one of them (`"FR"` is not `"fr"`), and narrows `value` to that union, so it is safe to pass on to `setLocale`. A `string` that fails the check stays a `string`. Use `detectLocale` when you want case-insensitive negotiation instead.
 
 ```ts
 import { isValidLocale } from "@typedintl/core/server";
@@ -83,7 +85,7 @@ Set `acceptLanguage: false` or `cookie: false` if your detection does not use th
 
 ## Middleware wrapper
 
-`createLocaleMiddleware` detects the locale, runs your handler inside `runWithLocale`, and adds `Vary` (when the locale was negotiated), an optional locale response header and an optional `Set-Cookie`:
+`createLocaleMiddleware` detects the locale, runs your handler inside `runWithLocale`, and adds `Vary` (when the locale was negotiated), an optional locale response header and an optional `Set-Cookie`. With `redirect` it also sends a page whose URL does not name its locale to the URL that does:
 
 ```ts
 import { createLocaleMiddleware, getRequestLocale } from "@typedintl/core/server";
@@ -106,10 +108,37 @@ export function handler(request: Request): Promise<Response> {
 | Option       | Default | Meaning                                                                                                                                                                                                                                                                                                         |
 | ------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `vary`       | `true`  | Add `Vary` when the locale came from the cookie, `Accept-Language` or the default, listing only the headers detection reads (`ignoreCookie` drops `Cookie`, `ignoreAcceptLanguage` drops `Accept-Language`). A locale named by the path adds none. Pass `VaryHeaderOptions` to customize or `false` to disable. |
-| `setCookie`  | `false` | Persist the detected locale. Options: `name`, `path` (`/`), `domain` (host-only), `maxAge` (session cookie), `sameSite` (`Lax`), `httpOnly` (`false`), `secure` (`false`).                                                                                                                                      |
+| `setCookie`  | `false` | Persist the detected locale, only when it differs from the request's cookie and never for a locale the path named. Options: `name`, `path` (`/`), `domain` (host-only), `maxAge` (session cookie), `sameSite` (`Lax`; `"None"` needs `secure: true`), `httpOnly` (`false`), `secure` (`false`).               |
 | `headerName` | none    | Response header that receives the locale.                                                                                                                                                                                                                                                                       |
+| `preferred`  | none    | The user's own choice, checked first: a locale, or a function of the request (it may be async, to read the session). Not called for a request routing leaves alone; one that throws, rejects or returns something other than a string is logged and ignored.                                                  |
+| `basePath`   | `""`    | Path the app is served under (`"/admin"`): the locale is the first segment after it, and redirects keep it. A request outside it is never redirected.                                                                                                                                                           |
+| `redirect`   | `false` | Redirect a `GET` or `HEAD` page request whose path does not name its locale exactly (`/courses` to `/th/courses`, `/TH/courses` to `/th/courses`), keeping the query. `Location` is a path on the request's origin. A redirect that depends on the visitor (cookie, `Accept-Language`, `preferred`, default) is a `307` with `Cache-Control: no-store` and `Vary`; one that only fixes the case of the segment is a `308`; an escaped spelling (`/%65n/x`) gets a `308` to the plain one with `Cache-Control: private`. |
+| `ignoredPaths` | `[]`  | Prefixes never redirected and for which `preferred` is not called, matched ignoring case after the base path and locale segment (`"/api"` covers `/th/API/users`, not `/apis`). Files (`/favicon.ico`, `/assets/app.js`, `/.well-known/...`) are skipped without being listed; a page path with a dot (`/users/john.doe`) is still redirected. A function `(pathname) => boolean` decides alone. |
+| `trailingSlash` | `false` | End redirect URLs with a slash, as the app's router wants them.                                                                                                                                                                                                                                             |
 
-It also accepts every detection option. A cookie name, path, domain or `maxAge` that is not valid in a cookie throws a `TypeError`.
+It also accepts every detection option. The cookie is checked when the middleware is created: a name, path or domain that is not valid in a cookie, a `maxAge` that is not a safe integer, a `sameSite` other than `Lax`, `Strict` or `None`, or `sameSite: "None"` without `secure: true` throws a `TypeError` at setup, not on the first response. The Hono, TanStack Start and Next.js presets check their cookie the same way.
+
+```ts
+import { createLocaleMiddleware } from "@typedintl/core/server";
+
+declare function readAccount(request: Request): Promise<{ language: string } | undefined>;
+
+const routeLocale = createLocaleMiddleware({
+  locales: ["en", "th"],
+  defaultLocale: "en",
+  basePath: "/admin",
+  redirect: true,
+  ignoredPaths: ["/api", "/health"],
+  preferred: async (request) => (await readAccount(request))?.language ?? null,
+});
+
+export function adminHandler(request: Request): Promise<Response> {
+  // GET /admin/courses -> 307 to /admin/th/courses for a visitor whose account or browser says th
+  return routeLocale(request, (_req, locale) => new Response(`locale: ${locale}`));
+}
+```
+
+`resolveLocaleRoute(request, config)` makes the same decision for a server that writes its own middleware: it returns the locale, its source, the path the app's routes see (`/courses` for `/admin/th/courses`), whether routing ignores the path, and the redirect to send ([Server reference](Server-Reference#resolvelocalerouterequest-config)). To persist a choice the middleware does not write (a server function that switches the locale, a sign-out), `serializeLocaleCookie(locale, options)` from `@typedintl/core` builds the same `Set-Cookie` value, and `serializeLocaleCookie(null, options)` deletes it.
 
 For Next.js middleware, see the [Next.js guide](Integrating-with-Next.js). For Hono, Express and plain Node, see [Node servers](Integrating-with-Node-Servers).
 
@@ -135,6 +164,26 @@ export async function render(locale: "en" | "fr"): Promise<string> {
 
 Create an instance per request (they are cheap), or use `getTranslations` from the [Next.js integration](Integrating-with-Next.js), which does this for you.
 
+## The locale in the browser
+
+In a browser-rendered app, `defineI18n().ready()` picks the stored locale, else the best match for `navigator.languages`, else the default, and stores the locale it ends up in (never the default it shows while the first locale loads). `persist` chooses the storage ([Core reference](Core-Reference#definei18noptions)). With `persist: { storage: "cookie" }` it takes `key`, `maxAge`, `domain`, `path`, `secure` and `sameSite`, so the browser writes the same cookie the server reads, checked as the server checks it (in development). `initial: false` stores only the user's later changes, so a visitor who never picks a language keeps following the browser's.
+
+`syncTabs(i18n, options?)` from `@typedintl/core/tabs` applies a locale the user picks in one tab to the site's other tabs, over a `BroadcastChannel`. It announces only the user's own changes (none before the page's first click or key press, so the locale `ready()` picks or the page is hydrated in never switches another tab) and never re-announces a locale it followed. Options: `name` (the channel, default `"locale"`; give each account its own when the locale belongs to an account), `announce` (`"changes"`, or `"manual"` to announce only through `announce(locale)`, for an app that saves the locale to an account first), `follow` (replaces the switch to an announced locale, for example to open the page's URL in that locale) and `onLoadError`. It returns `{ announce, close }`, and does nothing where `BroadcastChannel` is missing. `defineI18n` does not include it.
+
+```ts
+import { defineI18n } from "@typedintl/core";
+import { syncTabs } from "@typedintl/core/tabs";
+
+const i18n = defineI18n({
+  messages: { hello: "Hello" },
+  load: { de: { hello: "Hallo" } },
+  persist: { storage: "cookie", secure: true, initial: false },
+});
+
+void i18n.ready(); // the stored locale, else the browser's, else the default
+export const tabs = syncTabs(i18n); // tabs.close() stops it
+```
+
 ## `lang` and `dir`
 
 ```ts
@@ -145,6 +194,17 @@ getLocaleInfo("en"); // { lang: "en", dir: "ltr" }
 ```
 
 Use it for `<html lang dir>`. It prefers `Intl.Locale#getTextInfo()` and falls back to a table of right-to-left scripts and languages. Invalid tags do not throw.
+
+For a language switcher, `getLocaleName(locale, inLocale?)` names a locale in its own language, or in `inLocale`. `pathLocale(pathname, { locales, basePath })` reads the locale a path names as the server's routing does, with no route table or server code, for the shell or error page of a browser-rendered app.
+
+```ts
+import { getLocaleName, pathLocale } from "@typedintl/core/seo";
+
+getLocaleName("de"); // "Deutsch"
+getLocaleName("ja", "en"); // "Japanese"
+getLocaleName("zh-TW"); // "繁體中文" (Chinese is named by its script)
+pathLocale("/admin/th/courses", { locales: ["en", "th"], basePath: "/admin" }); // "th"
+```
 
 ## Localized routes
 
@@ -223,14 +283,31 @@ routes.withLocale("/users/[id]", "de", { id: "42", page: "2" });
 routes.withLocale.unsafe("/users/42?tab=posts", "de"); // "/de/nutzer/42?tab=posts"
 ```
 
-`RouteParams<"/users/[id]">` gives the params type of a pattern. Without `pathnames`, `withLocale` accepts any string, as before. Code that handles routes from any table (a locale switcher, `getSeoMetadata`) can take a `LocalizedRouteHelpers<Locale>`, which every route table is assignable to and which exposes `withLocale.unsafe`.
+`RouteParams<"/users/[id]">` gives the params type of a pattern. Without `pathnames`, `withLocale` accepts any string. Code that handles routes from any table (a locale switcher, `getSeoMetadata`) can take a `LocalizedRouteHelpers<Locale>`, which every route table is assignable to and which exposes `withLocale.unsafe` and `localizeHref`.
+
+For a link list that mixes the site's pages and other sites, `routes.localizeHref(href, locale)` returns an outside link (`http://`, `https://`, `mailto:`, `tel:`) as it is and localizes any other href as `withLocale.unsafe` does. Its output can be another site: build a redirect from a visitor's input with `withLocale` or `withLocale.unsafe`, which always return a path on this site.
+
+```ts
+import { defineLocalizedRoutes } from "@typedintl/core/seo";
+
+const routes = defineLocalizedRoutes({
+  locales: ["en", "de"],
+  defaultLocale: "en",
+  prefixMode: "as-needed",
+  pathnames: { "/about": { de: "/ueber-uns" } },
+});
+
+routes.localizeHref("/about", "de"); // "/de/ueber-uns"
+routes.localizeHref("https://docs.example.com", "de"); // "https://docs.example.com"
+```
 
 Details:
 
 - Dynamic segments are `[id]`, `[...rest]` (catch-all, last segment only), `[[...rest]]` (optional catch-all, last segment only; omitted from the URL when it has no value) and `:id`.
 - A route that has no entry for a locale in its `Partial<Record<locale, string>>` is not available in that locale: `getAvailableLocales` omits it, and `hreflang` output skips it.
 - **A dynamic segment with no value throws** (`Missing route param "id" ...`). Pass `params` for template paths such as `/users/[id]`, or pass a concrete path such as `/users/42` to `withLocale.unsafe`.
-- Paths are normalized defensively: control characters are stripped and leading slashes and backslashes are collapsed so `//evil.com` style input cannot become a protocol-relative URL.
+- Paths are normalized defensively: control characters are stripped, a run of slashes inside a path reads as one (`/a//b` is `/a/b`), and leading slashes and backslashes are collapsed so `//evil.com` style input cannot become a protocol-relative URL. `match()` and `withoutLocale` read percent-encoded and raw pathnames alike.
+- `withoutLocale` keeps the origin of an absolute `http(s)` URL (`https://example.com/de/ueber-uns` gives `https://example.com/about`), so send a redirect to `withLocale(...)`, never to `withoutLocale` of a URL a visitor gave.
 - `build` is an alias of `withLocale`.
 
 ## `hreflang` metadata
@@ -257,14 +334,14 @@ const seo = getSeoMetadata({
 seo.canonical; // "https://example.com/de/ueber-uns"
 seo.languages; // { en: "https://example.com/about", de: "https://example.com/de/ueber-uns", "x-default": "https://example.com/about" }
 seo.alternates; // [{ hreflang: "en", href: ... }, { hreflang: "de", href: ... }, { hreflang: "x-default", href: ... }]
-seo.openGraph; // { locale: "de", alternateLocale: ["en"] }
+seo.openGraph; // { locale: "de_DE", alternateLocale: ["en_US"] }
 ```
 
 - `x-default` is emitted only when the page exists in the default locale.
 - A locale whose URL another locale shares (`prefixMode: "never"` without localized pathnames) gets no alternate: one URL cannot be the page in two languages.
 - A path in `origin` is kept as the base path of every URL: `origin: "https://example.com/shop"` gives `https://example.com/shop/de/ueber-uns`.
 - `availableLocales` narrows the alternates (intersected with what the route supports), for example when a translation is not published yet. `params` fills dynamic segments.
-- OpenGraph locales convert `en-US` to `en_US`.
+- OpenGraph locales use Open Graph's `language_TERRITORY` form: `en-US` is `en_US`, and a locale without a region gets its likely territory (`en` is `en_US`, `th` is `th_TH`, `zh-Hant` is `zh_TW`; Arabic is `ar_AR`).
 - The origin is validated: a path that would escape the origin (such as `//evil.com`) falls back to the origin root, so crafted input cannot produce an off-site canonical URL.
 
 ## Sitemaps

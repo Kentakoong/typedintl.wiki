@@ -21,7 +21,7 @@ For typed catalogs, look at both the rejected calls and the extra compiler time 
 
 ## Which one should I pick?
 
-- **typedintl** if you want compile-time-checked keys and params with no build step, fast formatting of real messages (plurals, selects, rich text), and a small runtime. The core also covers error contracts, routing and SEO. Install `@typedintl/cli` separately for catalog checks and code generation.
+- **typedintl** if you want compile-time-checked keys and params with no build step, fast formatting of real messages (plurals, selects, rich text), and a small runtime. The core also covers error contracts, routing and SEO. Install `@typedintl/cli` separately for catalog checks, migration and error-contract code for Go and Python.
 - **Paraglide JS** if you prefer generated functions for lookups and a compile step is fine.
 - **typesafe-i18n** if bundle size and type-check time are the priority and your catalogs are flat (or you are on TypeScript 6 and can run its generator).
 - **i18next** if you depend on its plugin ecosystem. typedintl reads i18next-style messages through `@typedintl/core/syntax/i18next`, and `typedintl migrate` converts them.

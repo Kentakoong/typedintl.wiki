@@ -36,7 +36,7 @@ function createNextIntl<TLocales, TDefaultLocale, TSyntax, TPathnames>(
 
 Aliases with the same implementation: `createNextClientIntl` and `createNextServerIntl` (both builds export both names).
 
-**From `defineI18n`** (recommended). Pass the result of [`defineI18n`](Core-Reference#definei18noptions) from `"@typedintl/core"` or `"@typedintl/core/providers/react"`: its catalogs, `load`, syntax, fallbacks, `onMissing`, `timeZone` and `errors` binding are reused, so `typedintl.config.ts` stays the one source of locales. `options` takes the routing options from the table below (`prefixMode`, `pathnames`, `routes`, `navigation`, `getRootParamLocale`, `resolveLocale`) and `timeZone`, which overrides the one of `defineI18n`.
+**From `defineI18n`** (recommended). Pass the result of [`defineI18n`](Core-Reference#definei18noptions) from `"@typedintl/core"` or `"@typedintl/core/providers/react"`: its catalogs or namespaces (`load: namespaces()`), `load`, syntax, fallbacks, `onMissing`, `timeZone` and `errors` binding are reused, so `typedintl.config.ts` stays the one source of locales. `options` takes the routing options from the table below (`prefixMode`, `pathnames`, `routes`, `navigation`, `getRootParamLocale`, `resolveLocale`) and `timeZone`, which overrides the one of `defineI18n`.
 
 ```ts
 import NextLink from "next/link";
@@ -83,7 +83,7 @@ export const { getTranslations, Link, routes } = createNextIntl(i18n, {
 | `getMessages({ locale?, namespaces? })`           | Server: the request locale's (or `locale`'s) messages for `<IntlProvider messages>` (see [below](#getmessages)). Client: rejects.                                                                                                                                                                                                                                                                                                                       |
 | `setRequestLocale(locale)`                        | Server: pin the locale for the current request so `getTranslations()` needs no `params`; throws outside a Server Component request scope and for a conflicting `runWithLocale()` scope (use `runWithLocale` in route handlers and Server Actions). Client: switch the client instance's locale in the browser; during server rendering it is a no-op (the client instance is shared between requests there; use `<IntlProvider locale>` or `messages`). |
 | `IntlProvider`                                    | Client: `<IntlProvider>` bound to the client instance (props `intl?`, `locale?`, `messages?`, `now?`, `children`; `locale` defaults to the locale of `messages`). The server build throws if called directly.                                                                                                                                                                                                                                                                |
-| `useTranslations(namespace?, promise?)`           | Client-only typed hook (see [React](React-Reference#usetranslations)).                                                                                                                                                                                                                                                                                                                                                                                  |
+| `useTranslations(namespace?, promise?)`           | Client-only typed hook (see [React](React-Reference#usetranslations)); `useTranslations(checkout)` and `useTranslations(checkout, "payment")` take a [namespace](Split-Namespaces-Reference) import.                                                                                                                                                                                                                                                                                                                                                                                  |
 | `useLocale()`                                     | Client-only `[locale, setLocale]`.                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `routes`                                          | The bound route table (`withLocale`, `withoutLocale`, `match`, `getAvailableLocales`, `locales`, ...). See [`@typedintl/core/seo`](SEO-Reference#localizedroutes).                                                                                                                                                                                                                                                                                            |
 | `Link`, `usePathname`, `useRouter`, `getPathname` | The [localized navigation](#localized-navigation).                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -93,12 +93,15 @@ export const { getTranslations, Link, routes } = createNextIntl(i18n, {
 ### `getTranslations`
 
 ```typescript
+getTranslations(ns): Promise<t>;                             // a namespace import, loaded first
+getTranslations(ns, subtree): Promise<t>;                    // keys below subtree
+getTranslations({ locale, namespace: ns }): Promise<t>;      // a namespace in an explicit locale
 getTranslations(): Promise<t>;
 getTranslations(namespace): Promise<t>;                      // scoped keys
 getTranslations({ locale, namespace? }): Promise<t>;         // explicit locale
 ```
 
-`t` is a `ReactTranslationFn` for that scope. An explicit `locale` does not change the request locale and must be one of `locales` (otherwise it throws `RangeError: getTranslations(): unsupported locale "x"`). Instances are cached per request and locale; with `load`, the locale catalog is loaded before returning.
+`t` is a `ReactTranslationFn` for that scope. Given a [namespace](Split-Namespaces-Reference) import (`await getTranslations(checkout)`), `t` is typed by its words, and the call waits for them in the request locale; the server loads each namespace once per process. An explicit `locale` does not change the request locale and must be one of `locales` (otherwise it throws `RangeError: getTranslations(): unsupported locale "x"`). Instances are cached per request and locale; with `load`, the locale catalog is loaded before returning.
 
 ```tsx
 import { createNextIntl } from "@typedintl/core/providers/next";
@@ -147,6 +150,8 @@ Client Components translate with the client instance, which only bundles the cat
 - With ICU and the build plugin, the precompiled messages travel in `messages.icu`, so the client still formats them without the ICU parser.
 
 `ClientMessages` (`{ locale, catalog, icu? }`) is plain data, safe to pass from a Server Component to a Client Component.
+
+With `load: namespaces()`, the words of Client Components travel with the page instead: `withTypedintl` (from `@typedintl/cli/next`) wraps each route segment whose Client Components import namespaces, and the segment sends their words, in the request's locale, with its RSC payload, so the browser has them before hydration and on a client navigation. `getMessages()` then gives the provider its locale. See [Layout and provider](Integrating-with-Next.js#4-layout-and-provider).
 
 ```tsx group="messages"
 // i18n.ts
@@ -245,7 +250,7 @@ export function goToCheckout(): never {
 
 ## `createProxy(i18n, options)`
 
-From `@typedintl/core/providers/next/proxy`. Builds the Next.js `proxy.ts` (formerly `middleware.ts`) for localized routes, in every prefix mode (`"always"`, `"as-needed"`, `"never"`).
+From `@typedintl/core/providers/next/proxy`, which also exports the types `CreateProxyOptions` and `ProxyRequest`. Builds the Next.js `proxy.ts` (or `middleware.ts`) for localized routes, in every prefix mode (`"always"`, `"as-needed"`, `"never"`).
 
 A URL names its locale with a `/<locale>` prefix (`/de/kasse`) or with a pathname only that locale uses (`/kasse`). For any other URL (`/`, `/checkout`, and every URL in `"never"` mode) the locale is detected: the cookie, then `Accept-Language`, then the default locale. Then:
 
@@ -255,9 +260,10 @@ A URL names its locale with a `/<locale>` prefix (`/de/kasse`) or with a pathnam
 | The locale came from                  | Redirect status                                        | `Set-Cookie`                                  | `Vary`                                                       |
 | ------------------------------------- | ------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------ |
 | The URL                               | 308 when the target URL names the locale too, else 307 | Only when the cookie holds a different locale | None                                                         |
-| Detection (cookie, `Accept-Language`) | 307                                                    | None                                          | `Accept-Language, Cookie` (no `Cookie` with `cookie: false`) |
+| Detection (cookie, `Accept-Language`) | 307, with `Cache-Control: no-store`                    | None                                          | `Accept-Language, Cookie` (no `Cookie` with `cookie: false`) |
+| `preferred`                           | 307, with `Cache-Control: no-store`                    | Set to the preferred locale                   | `Cookie`                                                     |
 
-A redirect is permanent only when it depends on nothing but the URL and its target names the locale, so a cached redirect never skips a cookie update. Pages whose URL names the locale carry no `Vary` and stay cacheable. The `basePath` (`nextUrl.basePath`) is kept on every URL the proxy builds. Domain-based routing (one domain per locale) is not supported.
+A redirect is permanent only when it depends on nothing but the URL and its target names the locale, so a cached redirect never skips a cookie update, and one that depends on detection or `preferred` is never cached for another visitor. Escapes of unreserved characters in a path are decoded before it is matched (`/%64e/kasse` is `/de/kasse`, and is redirected to that spelling with `Cache-Control: private`); an encoded `%2F` is never a separator. Pages whose URL names the locale carry no `Vary` and stay cacheable. The `basePath` (`nextUrl.basePath`) is kept on every URL the proxy builds. Domain-based routing (one domain per locale) is not supported.
 
 ```ts group="messages"
 // proxy.ts
@@ -273,6 +279,8 @@ export const config = { matcher: ["/((?!api|_next|.*\\..*).*)"] };
 | `routes`          | `LocalizedRouteHelpers`                     | required                                      | `routes` from `createNextIntl`, or `defineLocalizedRoutes(...)`. Its `prefixMode` and `trailingSlash` apply.                                                                                                                                                             |
 | `cookie`          | `string \| SetLocaleCookieOptions \| false` | `"locale"` (`Path=/; SameSite=Lax`, one year) | The locale cookie: its name, or its name and attributes ([`SetLocaleCookieOptions`](Server-Reference#setlocalecookieoptions): `name`, `domain`, `path`, `maxAge`, `sameSite`, `secure`, `httpOnly`). `maxAge` defaults to one year. `false` neither reads nor writes it. |
 | `localeDetection` | `boolean`                                   | `true`                                        | Detect the locale for URLs that name none. `false` serves them in the default locale and never reads or writes the cookie.                                                                                                                                               |
+| `preferred`       | `(request) => string \| null \| undefined \| Promise<...>` | none                                  | The user's own choice (an account's language), over the URL's locale and detection. A URL in another locale is redirected to the chosen one's and the cookie is set to it. Return `null` or `undefined` to fall through. The proxy returns a promise when `preferred` does; one that throws, rejects or answers no string is logged and ignored. Not called for `ignoredPaths`. |
+| `ignoredPaths`    | `readonly string[] \| (pathname) => boolean` | `[]`                                        | Paths passed through untouched (no rewrite, redirect or cookie), relative to the `basePath`: a prefix covers itself and everything under it (`"/api"` covers `/api/users`). For paths the `matcher` cannot express.                                                     |
 
 ```ts
 // src/proxy-options.ts
@@ -298,11 +306,11 @@ export const proxy = createProxy(routes, {
 
 `i18n` is anything with `locales` and `defaultLocale`: pass the `defineI18n()` result (the documented form). `createProxy(routes, { routes })` also works, since the route table has both.
 
-The proxy takes any Fetch `Request` (`NextRequest` is one; its `nextUrl.pathname` is used when present, so a `basePath` is excluded from matching and added back to every URL it builds) and returns a plain `Response` carrying the headers Next.js reads (`x-middleware-rewrite`, `Location`, `Set-Cookie`, `Vary`), the same ones `NextResponse` sets. An invalid cookie name, path, domain or `maxAge` throws a `TypeError` when the cookie is written. `@typedintl/core/providers/next/proxy` imports nothing from `next/server`, at runtime or in its types.
+The proxy takes any Fetch `Request` (`NextRequest` is one; its `nextUrl.pathname` is used when present, so a `basePath` is excluded from matching and added back to every URL it builds) and returns a plain `Response` carrying the headers Next.js reads (`x-middleware-rewrite`, `Location`, `Set-Cookie`, `Vary`), the same ones `NextResponse` sets. The cookie is checked when `createProxy` is called: an invalid name, path, domain or `maxAge`, a `sameSite` other than `Lax`, `Strict` or `None`, or `sameSite: "None"` without `secure: true` throws a `TypeError` there. `@typedintl/core/providers/next/proxy` imports nothing from `next/server`, at runtime or in its types.
 
 ## Also exported
 
-`IntlProvider`, `useTranslations`, `useLocale`, `useNow`, `useOnLocaleChange`, `T` and `IntlContext` (the [React exports](React-Reference), real in the client build), the standalone `Link`, `createLocalizedNavigation`, and the types `NextIntlConfig`, `NextIntlInstance`, `ClientMessages`, `GetTranslationsFn`, `LocalizedNavigation`, `LocalizedLinkProps`, `LocalizedRouter`, `LocalizedRouterNavigateOptions`, `NextNavigationAdapter` and `NextRouterLike`.
+`IntlProvider`, `useTranslations`, `useLocale`, `useNow`, `useOnLocaleChange`, `T` and `IntlContext` (the [React exports](React-Reference), real in the client build), the standalone `Link`, `createLocalizedNavigation`, and the types `NextIntlConfig`, `NextIntlInstance`, `NextErrorsPart`, `ClientMessages`, `GetTranslationsFn`, `LocalizedNavigation`, `LocalizedLinkProps`, `LocalizedRouter`, `LocalizedRouterNavigateOptions`, `NextNavigationAdapter` and `NextRouterLike`.
 
 ## Related
 

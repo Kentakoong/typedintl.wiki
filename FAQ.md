@@ -12,11 +12,11 @@ No. There is no generator, watch process, plugin or generated `.d.ts`. TypeScrip
 
 ### JSON or TypeScript catalogs?
 
-Use `.ts` modules with `as const` when you want parameter types: that is where the compiler can read the message text. JSON imports widen every message to `string`, so keys are checked but params are not. If your translators or tooling need JSON, keep it and let `typedintl check` validate placeholders, ICU syntax and plural categories in CI, or convert with `typedintl migrate --from json --to ts`. See [Organizing translations](Organizing-Translations).
+Catalogs are `.ts` or `.js` modules, never JSON: that is where the compiler can read the message text, so it checks params. A JSON import widens every message to `string`. If your translators or tooling use JSON, PO or XLIFF, `typedintl export` and `typedintl import` convert between those and your modules, and `typedintl migrate --from json` converts a JSON catalog once. See [Organizing translations](Organizing-Translations).
 
 ### Which message syntax should I use?
 
-Start with the default **simple** syntax (`{name}` placeholders and `<tag>` rich text) if you have no plurals beyond a few `t.match` cases. Use **ICU** (`@typedintl/core/syntax/icu`) for plurals, selects and formatted numbers and dates; precompile it with `typedintl compile` to keep the parser out of the bundle. Use **i18next** syntax (`{{name}}`, `_one`/`_other` keys) when migrating an i18next catalog. See [Message syntax](Message-Syntax).
+Start with the default **simple** syntax (`{name}` placeholders and `<tag>` rich text) if you have no plurals beyond a few `t.match` cases. Use **ICU** (`@typedintl/core/syntax/icu`) for plurals, selects and formatted numbers and dates; the Vite and Next.js build plugins precompile it to keep the parser out of the bundle. Use **i18next** syntax (`{{name}}`, `_one`/`_other` keys) when migrating an i18next catalog. See [Message syntax](Message-Syntax).
 
 ### Why does `t()` return the key for a missing translation?
 
@@ -42,7 +42,7 @@ Every feature is a separate subpath import that you only pay for when you import
 
 ### Is ICU too heavy for the browser?
 
-Most of the ICU entry is the message parser. If your catalogs are known at build time, run `typedintl compile` and use `createICURuntimeSyntax` from `@typedintl/core/syntax/icu/runtime`: the parser stays out of the bundle and messages format identically. See [Precompiling ICU messages](Message-Syntax#precompiling-icu-messages).
+Most of the ICU entry is the message parser. With the Vite or Next.js build plugin, the catalogs are parsed at build time: the parser stays out of the bundle and messages format identically. See [Precompiling ICU messages](Message-Syntax#precompiling-icu-messages).
 
 ### Type-checking got slow. What do I do?
 
@@ -74,7 +74,7 @@ Pass `load` to `createIntl` and call `intl.setLocale(locale)` or `intl.preloadLo
 
 ### How do I add a locale?
 
-Add a catalog typed with `LocaleShape<typeof en>` (the compiler lists every missing key), register it in `locales`, and add it to the `locales` of your route and detection configuration. `typedintl check` reports missing keys, placeholder mismatches and missing plural categories for it.
+Add it to `locales` (in `typedintl.config.ts` with namespace modules) and to your route and detection configuration, then add its files: with namespace modules, one `{ ... } satisfies TranslationOf<typeof ns>` file per namespace (`typedintl import --locale <tag>` creates the missing ones from a translated file); with catalogs in code, a catalog typed with `LocaleShape<typeof en>`. The compiler lists every missing key. `typedintl check` reports missing keys, placeholder mismatches and missing plural categories for it.
 
 ### How do translators work with typedintl?
 

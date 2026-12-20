@@ -53,16 +53,16 @@ export const i18n = defineI18n({
 i18n.intl.t("inbox", { count: 2 }); // "2 messages"
 ```
 
-To skip the parser in production too, precompile the catalogs with `typedintl compile` and pass `syntax: createICURuntimeSyntax({ compiled })` from `@typedintl/core/syntax/icu/runtime` (see [Message syntax](Message-Syntax)). When the config says `syntax: "icu"` (or `"i18next"`), the `syntax` option is required: leaving it out is a compile error that names the import, and a runtime error in development.
+To skip the parser in production too, add the Vite or Next.js build plugin: it precompiles the catalogs and leaves the parser out of the browser bundle (see [Message syntax](Message-Syntax#precompiling-icu-messages)). When the config says `syntax: "icu"` (or `"i18next"`), the `syntax` option is required: leaving it out is a compile error that names the import, and a runtime error in development.
 
 ICU is named in two places, each for its own reader, and the types keep them in sync:
 
 | Where                                                                           | Who reads it                 | Why it is not inferred                                                                                     |
 | ------------------------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `syntax: "icu"` in `typedintl.config.ts`                                        | the CLI (`check`, `compile`) | The CLI never runs your app code.                                                                          |
-| `syntax: icuSyntax` (or `createICURuntimeSyntax({ compiled })`) in `defineI18n` | the runtime                  | Importing the adapter is what bundles the parser (or the compiled messages); the config only holds a name. |
+| `syntax: "icu"` in `typedintl.config.ts`                                        | the CLI (`check`)            | The CLI never runs your app code.                                                                          |
+| `syntax: icuSyntax` in `defineI18n`                                             | the runtime                  | Importing the adapter is what bundles the parser; the config only holds a name.                            |
 
-An `errors` section needs no third step: `defineI18n({ errors: bindErrors(registry) })` checks it with the instance's syntax, so a plain `as const` object is enough. `errorMessages(registry, "icu")` in the catalog file is optional; it reports a problem at the line that has it, and takes the syntax because it cannot see the instance. With the precompiled runtime, `typedintl compile` (and `compile --check` in CI) is one more step until a bundler plugin does it for you.
+An `errors` section needs no third step: `defineI18n({ errors: bindErrors(registry) })` checks it with the instance's syntax, so a plain `as const` object is enough. `errorMessages(registry, "icu")` in the catalog file is optional; it reports a problem at the line that has it, and takes the syntax because it cannot see the instance.
 
 ## Add a config
 
@@ -131,6 +131,39 @@ type _ = AssertLocales<
 ```
 
 When a locale drifts, the error at that line names the locale, its missing keys and its unknown keys. Nothing is bundled. Annotating each file with `LocaleShape<typeof en>` (below) still works if you prefer the errors in the file itself.
+
+### Namespace modules
+
+When the app grows past a few screens, make each namespace its own module and let each page load only the words it renders. The main language's file wraps its words in `defineMessages`, every other language's file is checked with `satisfies TranslationOf<typeof ns>`, and code imports the namespace by name. Add `"imports": { "#locales/*": "./src/locales/en/*.ts" }` to `package.json` and set `catalogs: "src/locales/{locale}/{namespace}.ts"`:
+
+```tsx group="namespaces"
+// src/locales/en/checkout.ts
+import { defineMessages } from "@typedintl/core";
+export default defineMessages({ title: "Checkout", total: "Total: {amount}" });
+// src/locales/de/checkout.ts
+import type { TranslationOf } from "@typedintl/core";
+import type checkout from "#locales/checkout";
+export default {
+  title: "Kasse",
+  total: "Summe: {amount}",
+} satisfies TranslationOf<typeof checkout>;
+// src/i18n.ts
+import { namespaces } from "@typedintl/core/namespace";
+import { defineI18n } from "@typedintl/core/providers/react";
+export const { IntlProvider, useTranslations } = defineI18n({
+  locales: ["en", "de"],
+  load: namespaces(),
+});
+// src/checkout.tsx
+import checkout from "#locales/checkout";
+import { useTranslations } from "./i18n";
+export function Checkout() {
+  const t = useTranslations(checkout); // typed from the import, suspends until the words load
+  return <h1>{t("title")}</h1>;
+}
+```
+
+The Vite or Next.js build plugin (or `node --import @typedintl/cli/register` on Node) turns each `#locales/...` import into a handle that loads the active locale's words; without one, a handle carries only the main language. Layouts, loading and server rendering are in [Organizing translations](Organizing-Translations#file-layouts), and `typedintl migrate --to namespaces` moves an app like the one above to this form.
 
 ## Start a single-page app
 
@@ -255,7 +288,7 @@ strictIntl.t("greeting", { nope: 1 });
 strictIntl.t("greeting");
 ```
 
-If your catalogs live in JSON files, JSON imports are widened to `string` by TypeScript, so keys are checked but parameters are not. Declare the catalog in a `.ts` file with `as const` for parameter checking, or let `typedintl check` verify call-site params. See [JSON or TypeScript catalogs](Organizing-Translations#json-or-typescript-catalogs).
+Catalogs are TypeScript or JavaScript modules, never JSON: a JSON import is widened to `string`, so its parameters could not be checked. `typedintl migrate` converts JSON catalogs to modules. See [Organizing translations](Organizing-Translations).
 
 ### Type every other locale with `LocaleShape`
 
@@ -284,7 +317,7 @@ export const de: LocaleShape<typeof en> = {
 };
 ```
 
-`LocaleShape` widens each string to `string` (translations are free to differ in text) but keeps the keys and the tuple lengths. Use `variableList` for arrays whose length may differ per locale (see [Organizing translations](Organizing-Translations#keeping-locales-in-parity)). It does not check that a translation uses the same placeholders as the default locale. That is the job of `typedintl check` (the `icu-parity` rule), see [CLI](CLI-Reference).
+`LocaleShape` widens each string to `string` (translations are free to differ in text) but keeps the keys and the tuple lengths. A namespace module's language files use `satisfies TranslationOf<typeof ns>` instead, which also requires each placeholder and tag of the main language ([Namespace modules](#namespace-modules)). Use `variableList` for arrays whose length may differ per locale (see [Organizing translations](Organizing-Translations#keeping-locales-in-parity)). It does not check that a translation uses the same placeholders as the default locale. That is the job of `typedintl check` (the `icu-parity` rule), see [CLI](CLI-Reference).
 
 ## Calling `t`
 
@@ -333,9 +366,11 @@ A param the message does not use is rejected with a readable error: `intl.t("hom
 
 | Situation                                                     | What happens                                                                                                                         |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| A key is missing from every locale in the chain               | `t()` returns the key itself (`missing: "key"`) and calls `onMissing({ locale, key })`.                                              |
+| A key is missing from every locale in the chain               | `t()` returns the key itself in development and `""` in production (`NODE_ENV=production`), and calls `onMissing({ locale, key })`. |
+| `missing: "key"`                                              | `t()` returns the key, in production too.                                                                                            |
 | `missing: "empty"`                                            | `t()` returns `""`.                                                                                                                  |
 | `missing: (event) => string`                                  | `t()` returns whatever the function returns.                                                                                         |
+| A param is missing or of the wrong kind (outside production)  | The message still renders, `onMissing` gets `reason: "invalid-param"` or `"missing-params"`, and it warns once per message. `strictParams: "throw"` throws instead (the `createTestIntl` default), `false` turns the check off. Production builds drop it. |
 | `t.list()` or `t.map()` finds nothing                         | Returns `[]` or `{}` regardless of `missing`.                                                                                        |
 | The key is found only in a fallback locale                    | The fallback message is returned and `onMissing` is called with `fallbackLocale` set.                                                |
 | The fallback chain                                            | Active locale, then its BCP 47 parents that exist in `locales` (`fr-CA` then `fr`), then `fallbackLocale`, then `defaultLocale`.     |
@@ -346,7 +381,7 @@ A param the message does not use is rejected with a readable error: `intl.t("hom
 | `onMissing` itself throws                                     | The error propagates out of `t()`. Keep the callback safe.                                                                           |
 | `has(key)`                                                    | Checks the chain for a string at `key`. It does not format and does not call `onMissing`.                                            |
 
-`t()` never throws on bad data. The one exception is a throwing `onMissing` or `missing` callback.
+`t()` never throws on bad data. The one exception is a throwing `onMissing` callback (or `strictParams: "throw"`); a `missing` function that throws answers what the default would.
 
 ### Reporting missing translations
 
@@ -366,8 +401,6 @@ const intl = createIntl({
       console.warn(`${key} missing in ${locale}, used ${fallbackLocale}`);
     else console.error(`${key} missing everywhere`);
   },
-  // Show nothing instead of a raw key in production UI.
-  missing: process.env["NODE_ENV"] === "production" ? "empty" : "key",
 });
 
 await intl.setLocale("fr");

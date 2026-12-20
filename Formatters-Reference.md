@@ -1,7 +1,18 @@
 Locale-bound formatters over a bounded cache of `Intl` objects. Framework independent; for its gzip size see the [README's size table](https://github.com/Kentakoong/typedintl/blob/main/README.md#subpath-exports). Guide: [Formatting dates, numbers and lists](Formatting).
 
 ```ts
-import { createIntlFormatters, type IntlFormatters } from "@typedintl/core/intl";
+import {
+  createIntlFormatters,
+  formatDateRange,
+  formatDuration,
+  formatNumberRange,
+  joinRange,
+  joinSentences,
+  rangeSeparator,
+  selectPlural,
+  sentenceSeparator,
+  type IntlFormatters,
+} from "@typedintl/core/intl";
 ```
 
 | Export                                                                                                                                                          | Purpose                                                                   |
@@ -9,7 +20,14 @@ import { createIntlFormatters, type IntlFormatters } from "@typedintl/core/intl"
 | [`createIntlFormatters`](#createintlformattersconfig)                                                                                                           | Create formatters bound to one locale.                                    |
 | [`IntlFormatters`](#intlformatters), [`IntlFormattersConfig`](#createintlformattersconfig), [`PlainDateInput`](#plaindateinput)                                 | Types.                                                                    |
 | [`getNumberFormat`](#cached-intl-constructors), `getDateTimeFormat`, `getRelativeTimeFormat`, `getListFormat`, `getDisplayNames`, `getCollator`, `getSegmenter` | Cached `Intl.*` instances.                                                |
+| [`formatNumberRange`](#ranges), [`formatDateRange`](#ranges), [`joinRange`](#ranges), [`rangeSeparator`](#ranges)                                              | Ranges of numbers and dates as one phrase, and the locale's range mark.   |
+| [`formatDuration`](#formatdurationlocale-value-options)                                                                                                         | A length of time (`2 hr, 5 min`).                                         |
+| [`joinSentences`](#sentences), [`sentenceSeparator`](#sentences)                                                                                                | Sentences joined as the locale writes a paragraph.                        |
+| [`selectPlural`](#selectplurallocale-value-type)                                                                                                                | The plural category of a number, from cached rules.                       |
+| `RangeOptions`, `DurationOptions`, `DurationParts`, `DurationStyle`, `PlainDate`                                                                                | Types of the range and duration functions.                                |
 | `createBoundedCache`, `BoundedCache`                                                                                                                            | The LRU cache type behind them. Internal plumbing, not covered by semver. |
+
+The range, duration and sentence functions are standalone exports, not members of `createIntlFormatters`, so an app that never uses them does not ship them. They share the cache of `getNumberFormat` and its neighbours.
 
 ## `createIntlFormatters(config)`
 
@@ -76,13 +94,83 @@ function getNumberFormat(
 
 `getDateTimeFormat`, `getRelativeTimeFormat`, `getListFormat`, `getDisplayNames` (options required), `getCollator` and `getSegmenter` have the same shape. Constructing an `Intl` object is expensive; these return a shared instance per locale and options from a bounded LRU cache (module-level by default, or the `cache` you pass). Treat the options object as immutable once passed: an unchanged object is recognized by identity. In development (`NODE_ENV` is not `"production"`), an options object mutated after its first use is detected: it gets a formatter built from its new contents and a one-time `console.warn`. Production builds skip that check, so a mutated object may return a formatter built from its old contents. `cache.clear()` drops every cached formatter.
 
-**Pending patch** — identity lookups remember only the last key for an options object. The LRU owns all cached formatter instances, so reading a key refreshes its position and eviction releases the cache's reference. Options that JSON cannot describe exactly are not cached: a custom prototype, a non-enumerable property, a `toJSON` method, or a value that is an object or function (Intl reads it through its `toString`). Each such call builds a new formatter. On 0.3.0, use plain object literals with enumerable, primitive values.
+Identity lookups remember only the last key for an options object. The LRU owns all cached formatter instances, so reading a key refreshes its position and eviction releases the cache's reference. Options that JSON cannot describe exactly are not cached: a custom prototype, a non-enumerable property, a `toJSON` method, or a value that is an object or function (Intl reads it through its `toString`). Each such call builds a new formatter, so pass plain object literals with enumerable, primitive values.
+
+A locale tag Intl cannot read (`en_US`, a header's garbage) does not throw: the getters, `selectPlural` and the range and duration functions leave that tag out and keep the rest of a list (`["fr", "en_US"]` is French), with English standing in when no tag is left, so a page still renders. Outside production each such tag is warned about once. A bad option still throws.
 
 ```ts
 import { getNumberFormat } from "@typedintl/core/intl";
 
 getNumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(19.99); // "19,99 €"
 ```
+
+## Ranges
+
+```typescript
+function formatNumberRange(
+  locale: string,
+  start: number,
+  end: number,
+  options?: Intl.NumberFormatOptions & RangeOptions,
+): string;
+function formatDateRange(
+  locale: string,
+  start: PlainDate,
+  end: PlainDate,
+  options?: Omit<Intl.DateTimeFormatOptions, "timeZone"> & RangeOptions,
+): string;
+function formatDateRange(
+  locale: string,
+  start: Date | number,
+  end: Date | number,
+  options?: Intl.DateTimeFormatOptions & RangeOptions,
+): string;
+function joinRange(
+  locale: string,
+  start: string,
+  end: string,
+  options?: Intl.NumberFormatOptions & RangeOptions,
+): string;
+function rangeSeparator(
+  format: Intl.NumberFormat | Intl.DateTimeFormat,
+  separator?: RangeOptions["separator"],
+): string;
+```
+
+- `formatNumberRange` writes a range of numbers as one phrase (`3–5`, `3–5 km`): the locale's mark, a shared unit or currency written once, and `~3` when both ends round to the same text. It throws a `RangeError` for `NaN` or `start` above `end`.
+- `formatDateRange` collapses what both ends share: `YYYY-MM-DD` plain dates are never shifted by a time zone (default `dateStyle: "medium"`), and instants (`Date` or epoch ms) are read in `timeZone`, UTC by default. A time range pads its hours as the same options pad a single time (`hour: "2-digit"` gives `12:00 – 01:00 AM`), with the numbering system's own digit. With `timeZoneName`, each end carries its own zone name when the offset differs between them (`1:00 AM EST – 4:00 AM EDT`). Both ends must be plain dates or both instants; it throws a `RangeError` otherwise, for a date that is not real, or for `start` after `end`.
+- `joinRange` joins two ends formatted apart (each with its own label or style) with the mark the locale writes between the ends of a number range in that format (`20～80` in Japanese).
+- `rangeSeparator(format, separator?)` returns the mark an `Intl.NumberFormat` or `Intl.DateTimeFormat` writes between a range's ends (`–`, Japanese `～`, Korean `~`), without a word every end opens or closes with.
+
+`RangeOptions.separator` is written in place of the locale's mark and the spaces around it: `{ separator: "–" }` gives `3–5` where Spanish writes `3-5`, and `15%–20%` for `15% – 20%`. It may be a function of the locale's mark, to keep some (`(mark) => mark.replace("-", "–")` turns a hyphen into an en dash and keeps Japanese `～`). With a separator, the thin and no-break spaces Intl writes (which differ between ICU versions, so between server and browser) become plain spaces. Unset, the locale's own mark and spaces stay.
+
+## `formatDuration(locale, value, options?)`
+
+```typescript
+function formatDuration(
+  locale: string,
+  value: number | DurationParts,
+  options?: DurationOptions,
+): string;
+```
+
+Formats a length of time: `value` is seconds (rounded to whole ones, written as hours, minutes and seconds) or the parts (`{ hours: 2, minutes: 5 }`, whole numbers of one sign, from `years` to `milliseconds`). The runtime's `Intl.DurationFormat` and the per-unit fallback for runtimes without it write the same text. `options.style` is `"short"` (default), `"long"` or `"narrow"`, and each unit takes its own width as `Intl.DurationFormat` does: `{ style: "narrow", hours: "short", minutes: "short" }` gives `1 h 17 min` in Spanish. When every part is zero it writes zero of the smallest unit given (`0 min` for `{ minutes: 0 }`), else `0 sec`. It throws a `RangeError` for a part that is not a whole, finite number, or parts of mixed signs.
+
+## Sentences
+
+```typescript
+function sentenceSeparator(locale: string): string;
+function joinSentences(
+  locale: string,
+  sentences: readonly (string | null | undefined | false)[],
+): string;
+```
+
+`joinSentences` joins the sentences that are there (`null`, `undefined`, `false` and `""` are skipped) with the locale's `sentenceSeparator`: one space, or none in Chinese and Japanese. Two sentences that always show together are one message, not a join. For rich text in JSX, put `sentenceSeparator(locale)` between the two parts as its own child.
+
+## `selectPlural(locale, value, type?)`
+
+The plural category of a number (`"zero"`, `"one"`, `"two"`, `"few"`, `"many"` or `"other"`), from a cached `Intl.PluralRules` with memoized results. `type` is `"cardinal"` (default) or `"ordinal"`. With the simple syntax, pick a variant with `t.match`: `t.match("items", selectPlural(intl.getLocale(), count), { count })`.
 
 ## Related
 

@@ -1,127 +1,78 @@
-This guide answers the questions every project asks once it has more than one screen: where do translation files live, how deep may keys nest, how do I split a big catalog, when do I load locales lazily, and how do translators fit in. The rules below are what typedintl's types and the `@typedintl/core` CLI both understand, so following them keeps `tsc` and `typedintl check` in agreement.
+This guide answers the questions every project asks once it has more than one screen: where do translation files live, how deep may keys nest, how do I split a big catalog, when do I load locales lazily, and how do translators fit in. The rules below are what typedintl's types and `typedintl check` both understand, so following them keeps `tsc` and the CLI in agreement.
 
-Contents: [file layouts](#file-layouts), [JSON or TypeScript](#json-or-typescript-catalogs), [nesting depth](#nesting-and-key-depth), [key naming](#key-naming), [plurals and selects](#plurals-and-selects), [shared and feature namespaces](#shared-and-feature-namespaces), [composeCatalogs](#composing-catalogs), [locale parity](#keeping-locales-in-parity), [lazy loading](#lazy-loading-locales-and-namespaces), [dynamic keys](#dynamic-keys), [translators and TMS](#working-with-translators), [ICU precompilation](#precompiling-icu-for-production), [build-verified catalogs](#build-verified-catalogs).
+Contents: [file layouts](#file-layouts), [why modules](#why-catalogs-are-modules), [nesting depth](#nesting-and-key-depth), [key naming](#key-naming), [plurals and selects](#plurals-and-selects), [shared and feature namespaces](#shared-and-feature-namespaces), [composeCatalogs](#composing-catalogs), [locale parity](#keeping-locales-in-parity), [lazy loading](#lazy-loading-locales-and-namespaces), [dynamic keys](#dynamic-keys), [translators and TMS](#working-with-translators), [ICU precompilation](#precompiling-icu-for-production), [build-verified catalogs](#build-verified-catalogs).
 
 ## File layouts
 
-Pick one of three layouts. All of them work with `createIntl`, with `typedintl check` and with the export/import commands.
+Catalogs are TypeScript or JavaScript modules (`.ts`, `.mts`, `.js`, `.mjs`). The CLI and the build plugins read nothing else: `typedintl check` reports a JSON file where the `catalogs` globs look as an `invalid-catalog` error, and `typedintl migrate` converts it (see [Migrating](Migrating-to-typedintl)). Pick one of three layouts.
+
+### One folder per locale, one module per namespace
+
+The layout for most apps, and the one that loads lazily without a loader of your own. A namespace is a slice of the catalog owned by one feature or screen, and each one is a module per locale:
+
+```text
+src/locales/
+  en/
+    common.ts
+    checkout.ts
+  fr/
+    common.ts
+    checkout.ts
+```
+
+**`package.json`** maps the namespace names to the main language's files, and **`typedintl.config.ts`** names the pattern:
+
+```json
+{ "imports": { "#locales/*": "./src/locales/en/*.ts" } }
+```
+
+```ts group="ns"
+// typedintl.config.ts
+import { defineConfig } from "@typedintl/core/config";
+
+export default defineConfig({
+  locales: ["en", "fr"], // the first is the main language
+  catalogs: "src/locales/{locale}/{namespace}.ts",
+});
+```
+
+The main language's file wraps its words in `defineMessages`. Every other language's file exports plain words, checked against it with `satisfies TranslationOf<typeof ns>`:
+
+```ts group="ns"
+// src/locales/en/checkout.ts
+import { defineMessages } from "@typedintl/core";
+
+export default defineMessages({
+  title: "Checkout",
+  total: "Total: {amount}",
+  payment: { title: "Pay by card" },
+});
+```
+
+```ts group="ns"
+// src/locales/fr/checkout.ts
+import type { TranslationOf } from "@typedintl/core";
+import type checkout from "#locales/checkout";
+
+export default {
+  title: "Paiement",
+  total: "Total : {amount}",
+  payment: { title: "Payer par carte" },
+} satisfies TranslationOf<typeof checkout>;
+```
+
+Code imports a namespace by its name, never by a language's path: `import checkout from "#locales/checkout"`. The import is a handle typed from the main language's words, and `useTranslations(checkout)` (or `t.scope(checkout)`) reads it with keys relative to the namespace. The CLI names the keys below the namespace (`checkout.payment.title`) in its reports and in `export`. A `{locale}/{namespace}` pattern gives one namespace per file name; for nested namespaces, put the namespace first: `src/locales/{namespace}/{locale}.ts` makes `src/locales/settings/profile/en.ts` the namespace `settings.profile`, imported as `#locales/settings/profile` (and the `imports` entry is `"./src/locales/*/en.ts"`). The `language-file-form` rule of `typedintl check` keeps each file in its role's form, and `locale-imports-entry` checks the `imports` entry.
 
 ### One file per locale
 
-Best for small apps (up to a few hundred messages).
+Best for small apps (up to a few hundred messages) and for catalogs written in code with `createIntl` or `defineI18n({ messages, load })`:
 
 ```text
 locales/
-  en.json
-  fr.json
-  th.json
+  en.ts
+  fr.ts
+  th.ts
 ```
-
-```json
-{
-  "nav": { "home": "Home", "about": "About" },
-  "checkout": { "title": "Checkout", "pay": "Pay now" }
-}
-```
-
-The CLI's default `catalogs` pattern (`locales/**/*.{json,ts,mts,js,mjs}`) already matches this. The locale is the file name.
-
-### One folder per locale, one file per namespace
-
-Best for medium and large apps and for lazy loading. A namespace is a top-level slice of the catalog, owned by one feature or team.
-
-```text
-locales/
-  en/
-    common.json
-    checkout.json
-    settings/
-      profile.json
-  fr/
-    common.json
-    checkout.json
-    settings/
-      profile.json
-```
-
-The file path **is** the namespace, and the file contains the bare messages, without repeating the namespace:
-
-```json
-{ "title": "Checkout", "pay": "Pay now" }
-```
-
-That file is `locales/en/checkout.json`, and its messages are the keys `checkout.title` and `checkout.pay`. `locales/en/settings/profile.json` becomes `settings.profile.*`. A file named `index.json` contributes no namespace, so use `locales/en/index.json` for messages that live at the root. The CLI infers locale and namespace from the path in exactly this way, and `intl.loadNamespace("settings.profile", "fr")` merges a file at the same dotted path at runtime.
-
-### Colocated feature catalogs
-
-Keep a feature's copy next to its code and let each file name its own top-level key:
-
-```text
-src/features/
-  cart/
-    cart.tsx
-    en.json
-    fr.json
-  auth/
-    auth.tsx
-    en.json
-    fr.json
-```
-
-```json
-{ "cart": { "title": "Cart", "items": "{count, plural, one {# item} other {# items}}" } }
-```
-
-Here the file wraps its own `cart` key, because nothing in the path supplies a namespace. Tell the CLI which files belong to which locale with the map form of `catalogs`:
-
-**`typedintl.config.json`**
-
-```json
-{
-  "defaultLocale": "en",
-  "locales": ["en", "fr"],
-  "catalogs": {
-    "en": "src/features/*/en.json",
-    "fr": "src/features/*/fr.json"
-  },
-  "include": ["src/**/*.{ts,tsx}"]
-}
-```
-
-Combine the fragments with [`composeCatalogs`](#composing-catalogs) or, with a bundler that supports `import.meta.glob`, load them lazily. Two features must not define the same top-level key: later fragments silently win in `composeCatalogs`.
-
-### Which layout?
-
-| Situation                                                 | Layout                                |
-| --------------------------------------------------------- | ------------------------------------- |
-| Under about 300 messages, one team                        | One file per locale                   |
-| Several teams, lazy loading, or a TMS with per-file units | Folder per locale, file per namespace |
-| Feature teams own their code and copy                     | Colocated feature catalogs            |
-
-You can start with a single file and split it later: the keys do not change when a file `locales/en.json` becomes `locales/en/index.json` plus `locales/en/checkout.json` (move `checkout` out of `index.json`, drop the wrapping key).
-
-## JSON or TypeScript catalogs
-
-Both are first-class, but they differ in what the compiler can verify.
-
-| Question                                | TypeScript catalog (`as const`)            | JSON catalog                                                                            |
-| --------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------- |
-| Keys checked by `tsc`                   | Yes                                        | Yes, when the object is passed to `createIntl` (keys are in the type)                   |
-| Parameters checked by `tsc`             | Yes (`"Hello {name}"` requires `{ name }`) | **No.** `resolveJsonModule` widens every message to `string`                            |
-| Parameters checked by `typedintl check` | Yes                                        | Yes: `missing-param` and `unknown-param` compare each call site with the default locale |
-| Locale parity checked by `tsc`          | Yes, with `LocaleShape<typeof en>`         | No. Use `typedintl check` (`missing-key`, `extra-key`, `icu-parity`)                    |
-| Translators and TMS tools               | Awkward (code)                             | Natural: export/import map to PO, XLIFF and JSON                                        |
-| Comments, shared constants              | Yes                                        | No                                                                                      |
-| Lazy loading with `load`                | Needs `export default` (see below)         | `import()` works as is                                                                  |
-| ICU precompiled by the build plugins    | Yes, when read statically                  | Yes                                                                                     |
-
-A pattern that works well for most teams:
-
-- Write the **default locale as a TypeScript `as const` catalog**. It is the source of truth: `t()` is typed from it, parameters are exact and your editor autocompletes keys.
-- Keep **other locales as JSON** (what translators and TMS tools produce) and load them lazily, or write them as `LocaleShape<typeof en>` TypeScript modules if you want compile-time parity.
-- Run `typedintl check` in CI (see [CI](CI)) to cover what types cannot: JSON parity, placeholder mismatches and plural categories.
-
-If you start from JSON and want exact parameter types, `typedintl migrate --from json --to ts` writes `as const` modules. See [Migrating](Migrating-to-typedintl).
 
 ```ts group="guide"
 // locales/en.ts
@@ -147,10 +98,58 @@ const fr: LocaleShape<typeof en> = {
 export default fr;
 ```
 
-Two details matter for TypeScript catalogs:
+The CLI's default `catalogs` pattern (`locales/**/*.{ts,mts,js,mjs}`) already matches this, and the locale is the file name. The top-level keys (`common`, `checkout`) play the part of namespaces: `useTranslations("checkout")` scopes to one.
 
-- `load` unwraps the `default` export of a module. A catalog module that only has a named export (`export const en = ...`) loads as an empty object, so give lazily loaded catalogs an `export default`.
-- The CLI reads a TypeScript catalog statically from **one file**: the `default` export, or else the first exported `const`. It follows variables, spreads and `composeCatalogs(...)` or `variableList(...)` calls within that file, but it does not follow imports. Point `catalogs` at the files that hold the literals, not at a barrel that re-exports them.
+### Colocated feature catalogs
+
+Keep a feature's words next to its code, one folder per feature. This is the namespace-first pattern with the feature folder as the namespace:
+
+```text
+src/features/
+  cart/
+    cart.tsx
+    locales/
+      en.ts
+      fr.ts
+  auth/
+    auth.tsx
+    locales/
+      en.ts
+      fr.ts
+```
+
+**`typedintl.config.json`**
+
+```json
+{
+  "defaultLocale": "en",
+  "locales": ["en", "fr"],
+  "catalogs": "src/features/{namespace}/locales/{locale}.ts",
+  "include": ["src/**/*.{ts,tsx}"]
+}
+```
+
+with `"imports": { "#locales/*": "./src/features/*/locales/en.ts" }` in `package.json`. `src/features/cart/locales/en.ts` is the namespace `cart` (`#locales/cart`), and its files hold the bare words, in the same forms as above. Keep the catalogs in their own `locales` folder: a pattern such as `src/features/{namespace}/{locale}.ts` also lists the feature's other `.ts` files as catalog candidates, and `typedintl check` then skips them as source.
+
+### Which layout?
+
+| Situation                                                       | Layout                                  |
+| --------------------------------------------------------------- | --------------------------------------- |
+| Under about 300 messages, one team, catalogs passed in code     | One file per locale                     |
+| Several teams, lazy loading, or a TMS with per-namespace units  | Folder per locale, module per namespace |
+| Feature teams own their code and copy                           | Colocated feature catalogs              |
+
+You can start with one file per locale and split it later: move each top-level key into its own module per locale (the `checkout` object of `locales/en.ts` becomes `src/locales/en/checkout.ts`, without the wrapping key), set the `catalogs` pattern, and run `typedintl migrate --to namespaces`. It rewrites the language files into their forms, the `useTranslations("checkout")` calls into imports and the instance into `load: namespaces()`. See [Migrating](Migrating-to-typedintl).
+
+## Why catalogs are modules
+
+A catalog module is code the compiler reads, so it carries what a data file cannot:
+
+- **Types.** `tsc` reads each message's text: keys and exact parameters come from the main language (`"Total: {amount}"` requires `{ amount }`), and `satisfies TranslationOf<typeof ns>` checks every other language as you type (the same keys, each placeholder and each tag). A JSON import would widen every message to `string`.
+- **Comments and constants.** A comment next to a message tells translators where it shows, and a top-level `const` (a brand name, a shared phrase) keeps one value in several messages. `export` sends the text, and `import` keeps the comments and constants.
+- **No second source.** The files that type `t()` are the files the bundler splits and the CLI checks. Translators and TMS tools still get PO, XLIFF or JSON files: `typedintl export` writes them from the modules and `typedintl import` merges the translations back, key by key (see [Working with translators](#working-with-translators)).
+
+The CLI reads a catalog module statically, from **one file**, without running it: the `default` export (the argument of `defineMessages(...)`), or else the first exported `const`. It follows constants, spreads and `composeCatalogs(...)` or `variableList(...)` calls within that file, but it does not follow imports. Point `catalogs` at the files that hold the words, not at a barrel that re-exports them.
 
 ## Nesting and key depth
 
@@ -257,7 +256,7 @@ Use two kinds of namespace:
 
 Sharing a message between features couples their wording. If two screens say "Save", share `common.save`. If two screens say "Save changes to your profile" and "Save changes to your team", they are different messages that happen to look alike; give each its own key. The `duplicate-value` rule of `typedintl check` points out candidates, and you decide.
 
-In components, scope with the namespace so keys stay short: `useTranslations("checkout")` (React) or `getTranslations("checkout")` (Next.js).
+In components, scope with the namespace so keys stay short: `useTranslations(checkout)` (React) or `await getTranslations(checkout)` (Next.js), with `import checkout from "#locales/checkout"`. With one catalog in code, the namespace is a key: `useTranslations("checkout")`.
 
 ## Composing catalogs
 
@@ -285,7 +284,7 @@ intl.t("cart.total", { amount: "$5" });
 intl.t("common.save");
 ```
 
-In a real project each fragment lives in its feature folder (`src/features/cart/messages.en.ts`). Keep the top-level keys disjoint, because a later fragment replaces an earlier one at the same key. The CLI reads `composeCatalogs(a, b)` when `a` and `b` are variables of the same file.
+This is for catalogs written in code; with namespace modules each feature's words are already their own module, and nothing needs composing. Keep the top-level keys disjoint, because a later fragment replaces an earlier one at the same key. The CLI reads `composeCatalogs(a, b)` when `a` and `b` are variables of the same file.
 
 ### Sharing a catalog between packages
 
@@ -295,8 +294,8 @@ A shared package can ship its own catalog and let each app mount it at the same 
 
 Parity means every locale has the same keys and messages with the same placeholders. typedintl gives you two layers, and you should use both:
 
-1. **Compile time**: annotate every non-default locale with `LocaleShape<typeof en>`. A missing or extra key is a type error, and arrays keep their length.
-2. **CI**: `typedintl check` reports missing and extra keys in JSON catalogs, placeholder and tag mismatches (`icu-parity`), and missing plural categories.
+1. **Compile time**: check every other language's file against the main language's. A namespace module does it with `satisfies TranslationOf<typeof ns>` (the same keys, each placeholder and each tag); a catalog in code is annotated `LocaleShape<typeof en>` (the same keys). A missing or extra key is a type error, and arrays keep their length.
+2. **CI**: `typedintl check` reports missing and extra keys in every catalog module, placeholder and tag mismatches (`icu-parity`), and missing plural categories.
 
 Arrays are the one place where lengths may differ per locale. Declare such an array with `variableList` in the default catalog:
 
@@ -314,7 +313,53 @@ Partial translations are normal while a locale is being translated. The runtime 
 
 ## Lazy loading locales and namespaces
 
-The default locale must be inline. It types `t()` and ends every fallback chain, so it is always in your bundle. Every other locale can be `undefined` in `locales` and fetched on demand with `load`, which keeps other languages out of the initial JavaScript.
+With namespace modules, words load per namespace and per locale, and there is no loader to write. `load: namespaces()` is the whole setup:
+
+```ts group="ns"
+// src/i18n.ts
+import { namespaces } from "@typedintl/core/namespace";
+import { defineI18n } from "@typedintl/core/providers/react";
+import config from "../typedintl.config";
+
+export const i18n = defineI18n({ config, load: namespaces() });
+export const { IntlProvider, useTranslations, useLocale } = i18n;
+```
+
+```tsx group="ns"
+// src/checkout.tsx
+import checkout from "#locales/checkout";
+import { i18n, useTranslations } from "./i18n";
+
+export function Checkout() {
+  const t = useTranslations(checkout); // suspends until the active locale's words load
+  const tPayment = useTranslations(checkout, "payment"); // a subtree
+  return (
+    <section>
+      <h1>{t("title")}</h1>
+      <h2>{tPayment("title")}</h2>
+    </section>
+  );
+}
+
+// Outside React: load, then read with the translator it resolves with.
+export async function checkoutTitle(): Promise<string> {
+  const t = await i18n.intl.loadNamespace(checkout);
+  return t("title");
+}
+```
+
+Rules to design around:
+
+- **Types come from the import.** `t("title")` type-checks against the main language's `defineMessages` words, whether or not a translation has loaded. The import is a handle, not the words: reading `checkout.title` is a type error.
+- **The build plugin does the splitting.** `typedintl()` from `@typedintl/cli/vite` and `withTypedintl()` from `@typedintl/cli/next` turn each `#locales/...` import into a handle that loads the active locale's words, so `fr` loads only when someone picks it. On Node without a bundler, run `node --import @typedintl/cli/register`. Without either, a handle carries only the main language's words.
+- **Fallbacks load on demand.** A missing key falls back along the locale's chain (BCP 47 parents such as `fr` for `fr-CA`, then the default locale). In the browser, a fallback's words load only when a `t()` falls through to them, so complete catalogs never download them; the server always loads them. `namespaces({ preloadFallbacks: true })` loads them up front, for catalogs that are not complete.
+- **Load before rendering what is not a component.** With the Vite plugin, a route's own code outside components (a TanStack Router route's `beforeLoad`, `loader` and `head`, a React Router route's `loader`, `action` and `meta`) loads the namespaces it reads before it runs. In Next.js, `await getTranslations(checkout)` waits for its words. A server handler, a script or a toast from a module no route imports calls `await i18n.intl.loadNamespace(checkout)` (or `i18n.preload(locale, { namespaces })`) first. Until a namespace loads, `t()` reports a `not-loaded` miss and starts loading it.
+- **Server rendering.** `createNamespaceSet(i18n)` collects the namespaces a page rendered and `hydrateNamespaces(i18n, state)` gives the browser the same words before it hydrates; `namespacePreloadLinks` from `@typedintl/core/namespace/chunks` hints their files in `<head>`. See the framework guides in the [docs index](Home#integrations).
+- **Concurrency and failure.** Concurrent loads of the same namespace share one request, and a failed load rejects and is retried by the next call.
+
+### Whole catalogs in code
+
+With catalogs passed in code (`createIntl`, or `defineI18n({ messages, load })`), the default locale must be inline. It types `t()` and ends every fallback chain, so it is always in your bundle. Every other locale can be `undefined` in `locales` and fetched on demand with `load`, which keeps other languages out of the initial JavaScript.
 
 ```ts group="guide"
 // src/i18n/intl.ts
@@ -324,47 +369,29 @@ import en from "../../locales/en";
 export const intl = createIntl({
   defaultLocale: "en",
   locales: { en, fr: undefined, th: undefined },
-  // Called as load("fr") for the whole locale, or load("fr", "checkout") for one namespace.
-  // The import attribute is required for JSON in Node ESM; Vite, webpack and Rollup accept it too.
-  load: (locale, namespace) =>
-    import(
-      `../../locales/${locale}/${namespace ? namespace.replaceAll(".", "/") : "index"}.json`,
-      {
-        with: { type: "json" },
-      }
-    ),
+  // Called as load("fr") for the whole locale (and load("fr", "checkout") by loadNamespace("checkout")).
+  load: (locale) => import(`../../locales/${locale}.ts`),
 });
 ```
-
-How the two shapes are used:
 
 ```ts group="guide"
 // src/i18n/usage.ts
 import { intl } from "./intl";
 
-// Code splitting by locale: fetch `locales/fr/index.json`, then switch.
+// Code splitting by locale: fetch `locales/fr.ts`, then switch.
 // fetch without activating (for example on hover of a language menu)
 await intl.preloadLocale("fr");
 await intl.setLocale("fr"); // fetch if needed, then activate
-
-// Code splitting by namespace: fetch `locales/fr/checkout.json` when the checkout route opens
-// and merge it at "checkout". Bare messages in the file, no wrapper.
-await intl.loadNamespace("checkout"); // active locale
-await intl.loadNamespace("checkout", "fr"); // explicit locale
 ```
 
-Rules to design around:
-
-- **Types come from the inline default catalog.** `t("checkout.pay")` type-checks because `checkout` is in the default catalog you passed, even when its French translation has not loaded yet. Keep the whole default catalog inline (it is the smallest one to keep), and lazy-load translations, not the type source. Until a namespace loads, `t()` falls back to the default locale and reports the miss to `onMissing`.
-- **Namespaces map to file paths.** `loadNamespace("settings.profile")` calls `load(locale, "settings.profile")` and merges the result at `settings.profile`. The `replaceAll(".", "/")` above maps it to `locales/fr/settings/profile.json`.
+- **Types come from the inline default catalog.** `t("checkout.title")` type-checks because `checkout` is in the default catalog you passed, even when its French translation has not loaded yet. Keep the whole default catalog inline, and lazy-load translations, not the type source. Until a locale loads, `t()` falls back to the default locale and reports the miss to `onMissing`.
+- **`load` unwraps the `default` export** of a module. A catalog module that only has a named export (`export const fr = ...`) loads as an empty object, so give lazily loaded catalogs an `export default`.
+- **Namespaces by name.** `intl.loadNamespace("settings.profile")` calls `load(locale, "settings.profile")` and merges the result at `settings.profile`, for a catalog split by hand.
 - **Bundlers.** A template-literal `import()` makes Vite, webpack and Rollup emit one chunk per matching file. Keep the directory and extension literal in the template, as above, so the bundler can enumerate files.
-- **With `defineI18n`, `glob()` builds this loader for you.** `load: glob(import.meta.glob(["./locales/*/*.ts", "!./locales/en/**"]))` loads each locale and namespace by path. Leave the default locale out of the glob, because its barrel is already bundled as `messages`; otherwise Vite reports the dynamic imports as ineffective. `glob()` skips those modules at runtime either way. See [`glob`](Core-Reference#globmodules-options).
-- **A catalog module loaded this way needs a `default` export** (JSON modules already have one). Only the default export is merged.
-- **JSON needs an import attribute outside bundlers.** Node ESM (server rendering, tests, scripts) rejects `import("./x.json")` without `{ with: { type: "json" } }`. Alternatively, write the lazily loaded catalogs as `.ts` modules with a default export.
+- **With `defineI18n`, `glob()` builds the loader for you.** `load: glob(import.meta.glob(["./locales/*/*.ts", "!./locales/en/**"]))` loads each locale and namespace by path. Leave the default locale out of the glob, because its barrel is already bundled as `messages`; otherwise Vite reports the dynamic imports as ineffective. `glob()` skips those modules at runtime either way. See [`glob`](Core-Reference#globmodules-options).
 - **The whole fallback chain loads.** `setLocale("fr-CA")`, `preloadLocale` and `loadNamespace` also load the lazy catalogs of `fr`, `fallbackLocale` and `defaultLocale`, so fallbacks work as soon as the call resolves.
 - **Concurrency and failure.** Concurrent loads of the same locale or namespace share one request, the latest `setLocale` wins, and a failed load rejects and is retried by the next call.
-- **Do the loading before rendering.** In React, call `loadNamespace` in a route loader or pass its promise to `useTranslations(namespace, promise)` to suspend, see [React](Integrating-with-React). In Next.js and Node servers, `await` it in the layout or request handler. See the framework guides in the [docs index](Home#integrations).
-- **Hundreds of namespaces?** [Split namespaces](Split-Namespaces-Reference) (`@typedintl/core/split`) make every namespace module its own chunk: routes preload what they render, and the server sends that list so the browser hydrates with the same namespaces.
+- **Do the loading before rendering.** In React, call `loadNamespace` in a route loader or pass its promise to `useTranslations(namespace, promise)` to suspend, see [React](Integrating-with-React). In Next.js and Node servers, `await` it in the layout or request handler.
 
 ### Keep locale types out of the instance module
 
@@ -386,10 +413,7 @@ export { en };
 import type { Locale } from "./locales";
 
 // Types come from locales.ts, never from the instance, so there is no cycle.
-export const load = (locale: Locale, namespace?: string) =>
-  import(`../locales/${locale}/${namespace ?? "index"}.json`, {
-    with: { type: "json" },
-  });
+export const load = (locale: Locale) => import(`../locales/${locale}.ts`);
 ```
 
 ```ts group="guide"
@@ -462,56 +486,53 @@ export function labelFor(untrustedKey: string): string {
 
 ## Working with translators
 
-Translators and translation management systems (TMS) work with exports, not with your TypeScript. The CLI covers the round trip for JSON catalogs, flattening nested objects to dotted keys and unflattening them again:
+Translators and translation management systems (TMS) work with exports, not with your TypeScript. The CLI covers the round trip: `export` reads a locale's catalog modules and writes a PO, XLIFF or JSON file, and `import` merges the translated file back into that locale's modules:
 
 ```bash
-# Source strings and a work file for one target language (XLIFF carries the source text).
-# Keys of en.json that fr.json lacks are exported untranslated, so translators see them.
-typedintl export --format xliff --locale fr --default-locale en \
-  --source locales/en.json --in locales/fr.json --out fr.xlf
+# A work file for one target language: every namespace of fr, each key below its namespace
+# (checkout.title), with the default locale's text as the source. Keys fr lacks are exported
+# untranslated, so translators see them.
+typedintl export --format xliff --locale fr --out fr.xlf
 
-# After translation, bring it back; keys keep their nesting.
+# After translation, merge it into the fr language files, key by key.
 # Untranslated and fuzzy entries are left out (and listed) unless you opt in.
-typedintl import --format xliff --in fr.xlf --out locales/fr.json
+typedintl import --in fr.xlf --locale fr
 
 # Then verify the result like any other change.
 typedintl check --fail-on-warnings
-typedintl compile    # only if you ship precompiled ICU messages
 ```
 
-| Format  | Use it for                                                                                   |
-| ------- | -------------------------------------------------------------------------------------------- |
-| `po`    | Gettext-based tools and editors such as Poedit, Weblate and Crowdin's PO support.            |
-| `xliff` | Most commercial TMS tools. Carries the source text and the source and target languages.      |
-| `json`  | Tools that accept flat or nested JSON. `import --flat` keeps dotted keys instead of nesting. |
+| Format  | Use it for                                                                              |
+| ------- | --------------------------------------------------------------------------------------- |
+| `po`    | Gettext-based tools and editors such as Poedit, Weblate and Crowdin's PO support.       |
+| `xliff` | Most commercial TMS tools. Carries the source text and the source and target languages. |
+| `json`  | Tools that accept flat or nested JSON.                                                  |
 
 Practical advice:
 
-- The **default locale is the source**. Keep it in code (or JSON) under review and send only changed strings to translators.
+- The **default locale is the source**. Keep it in code under review and send only changed strings to translators.
 - Translators edit ICU syntax. Keep messages translatable: whole sentences, plurals and selects inside one message, no concatenation. `icu-parity` then catches a translator dropping `{count}` or a tag.
-- The CLI reads **JSON** for export and import. If the default locale is a TypeScript catalog, export from a JSON copy, or keep every locale as JSON and use `typedintl migrate --from json --to ts --out <dir>` to generate typed modules from it in CI.
-- Export with `--source` so new keys reach translators: they appear as empty PO entries (`msgstr ""`) or XLIFF targets with `state="needs-translation"`.
+- New keys reach translators on their own: a key of the default locale that the target locale lacks is exported as an empty PO entry (`msgstr ""`) or an XLIFF target with `state="needs-translation"`, and a declared locale with no files yet exports every source key. A value `export` cannot read without running the module, such as a spread of an import, is left out with a warning.
+- `import` edits the language files in place. It replaces the string literals of the keys that changed and adds the missing ones; keys the imported file lacks, comments, constants, spreads, quotes and formatting stay. A namespace with no file in that locale gets one where the `catalogs` pattern puts it, as `{ ... } satisfies TranslationOf<typeof ns>`. When a changed key is not a literal, or a file does not parse, it stops before writing anything. Exporting a locale and importing the file back leaves the files byte for byte.
+- One file at a time: `--in` and `--source` of `export` take one language file (`.ts`, `.js`), and `import --out <file.ts>` writes one language file. When translators worked from an older export, `import --base <ref>` imports only the keys they changed since that git revision. See [CLI](CLI-Reference#typedintl-export-and-import).
 - `import` never turns a gap into a translation. An empty PO `msgstr`, an XLIFF unit without a usable `<target>` (or in a `new` / `needs-*` state) and a fuzzy entry (PO `#, fuzzy`, XLIFF `needs-review-*`) are left out and listed, so the key stays missing: the runtime falls back to another locale and `typedintl check` reports `missing-key`. Pass `--include-fuzzy` to accept fuzzy entries, or `--source-fallback` to fill gaps with the source text.
 - Run `typedintl check` on the pull request that imports translations. A missing key, an unknown placeholder or a missing plural category fails the build before it ships. See [CI](CI).
 
 ## Precompiling ICU for production
 
-The ICU parser is most of the size of `@typedintl/core/syntax/icu`. With Vite or Next.js, the build plugins (`typedintl()` from `@typedintl/cli/vite`, `withTypedintl()` from `@typedintl/cli/next`) precompile every catalog module, TypeScript or JSON, as it is bundled and drop the parser, with nothing generated on disk. Without them, because your catalogs are known at build time, parse them once with `typedintl compile` and ship only the 3.4 KB evaluator (`createICURuntimeSyntax` from `@typedintl/core/syntax/icu/runtime`). `t()` keeps the same types. Add `typedintl compile` before your build, and `typedintl compile --check` in CI so a catalog edit without recompilation fails the build.
+The ICU parser is most of the size of `@typedintl/core/syntax/icu`. With Vite or Next.js, the build plugins (`typedintl()` from `@typedintl/cli/vite`, `withTypedintl()` from `@typedintl/cli/next`) precompile every catalog module as it is bundled and leave the parser out of the bundle, with nothing generated on disk. Your code keeps `icuSyntax`, and `t()` keeps the same types. Without a plugin, `icuSyntax` parses each message the first time it formats it and formats as fast afterwards; the parser then stays in the bundle.
 
-Messages that come from outside your repository (a TMS delivering strings at runtime) are not in the compiled map, so either recompile when they change or pass `parse: parseICU` as a fallback. The full walk-through is in [Message syntax](Message-Syntax#precompiling-icu-messages) and [CI](CI#keep-precompiled-icu-messages-fresh).
+Messages that come from outside your catalog modules (a TMS delivering strings at runtime) are not precompiled. Put the modules that format them in the plugin's `exclude` option so they keep the parser. The full walk-through is in [Message syntax](Message-Syntax#precompiling-icu-messages).
 
 ## Build-verified catalogs
 
-Every catalog the build plugins (`typedintl()` from `@typedintl/cli/vite`, `withTypedintl()` from `@typedintl/cli/next`) see is checked for keys named `__proto__`, `constructor` or `prototype`, in any form (an identifier, a string, a computed literal, a method or accessor, inside arrays, at any depth of JSON). Such a key fails the build with an `UnsafeCatalogKeyError` naming the key, the file, the line and the column. This happens for every syntax (`simple`, `icu`, `i18next`) and with `precompile: false` too.
+Every catalog module the build plugins (`typedintl()` from `@typedintl/cli/vite`, `withTypedintl()` from `@typedintl/cli/next`) see is checked for keys named `__proto__`, `constructor` or `prototype`, in any form (an identifier, a string, a computed literal, a method or accessor, inside arrays, at any depth). Such a key fails the build with an `UnsafeCatalogKeyError` naming the key, the file, the line and the column. This happens for every syntax (`simple`, `icu`, `i18next`) and with `precompile: false` too.
 
-A catalog the build can prove holds exactly what it checked is then marked with `trustedCatalog` (from `@typedintl/core/trust`, a tiny entry, so catalog chunks never import the whole `@typedintl/core`). Loading a marked catalog into an empty slot stores it as it is, without the runtime key scan (an 8k-key locale took about 0.5 ms to scan). The plugins mark:
-
-- a JSON catalog (the module the plugin emits, or Vite's own JSON module when its default export is provably the JSON's value);
-- a TypeScript or JavaScript module whose default export and exported `const` objects are built only from literals (strings, numbers, booleans, `null`, template literals without substitutions, arrays and object literals without computed keys, methods or `__proto__:`), other such top-level `const`s and `JSON.parse("…")`, and that runs nothing else: besides type declarations, type-only imports and `export { … }` lists of its own bindings, it has no statement other than those `const`s and exports, and every `const` initializer is evaluated at build time, used or not.
+A catalog the build can prove holds exactly what it checked is then marked with `trustedCatalog` (from `@typedintl/core/trust`, a tiny entry, so catalog chunks never import the whole `@typedintl/core`). Loading a marked catalog into an empty slot stores it as it is, without the runtime key scan (an 8k-key locale took about 0.5 ms to scan). The plugins mark a TypeScript or JavaScript module whose default export and exported `const` objects are built only from literals (strings, numbers, booleans, `null`, template literals without substitutions, arrays and object literals without computed keys, methods or `__proto__:`), other such top-level `const`s and `JSON.parse("…")`, and that runs nothing else. Besides those `const`s and exports, it may hold type declarations, type-only imports, `export { … }` lists of its own bindings and an import of `defineMessages` from `@typedintl/core`; every `const` initializer is evaluated at build time, used or not. Both namespace forms qualify: `export default defineMessages({ ... })` and `export default { ... } satisfies TranslationOf<typeof ns>`. A namespace's words keep their module's mark when the Vite plugin writes them into the words file a page fetches.
 
 What is not marked keeps the runtime check, which drops unsafe keys:
 
-- a module with a value import, a re-export, a spread of an import, a function call (`composeCatalogs`, `Object.freeze`), a `let`, a top-level statement, or a `const` whose initializer the build cannot evaluate (an IIFE, `Object.assign`, `await import()`, `fetch`), since that code runs when the module loads and could change an exported object after the check;
+- a module with another value import, a re-export, a spread of an import, a function call (`composeCatalogs`, `Object.freeze`), a `let`, a top-level statement, or a `const` whose initializer the build cannot evaluate (an IIFE, `Object.assign`, `await import()`, `fetch`), since that code runs when the module loads and could change an exported object after the check;
 - a value nested deeper than 64 levels, which is not verified;
 - a file outside the `catalogs` globs, inside `node_modules`, or imported with a query (`?raw`, `?url`);
 - data a loader fetches or parses at runtime, and catalogs passed to `createIntl({ locales })` directly (those are not scanned either; keep the unsafe key names out of them too).
@@ -519,4 +540,3 @@ What is not marked keeps the runtime check, which drops unsafe keys:
 The runtime scan also stops at 64 levels: a loaded catalog nested deeper (or one that contains itself) is copied without what lies past that depth or past the cycle.
 
 `trustedCatalog(catalog)` is public, for build tools of your own: it returns its argument, marked. Pass it only objects built from source your build checked, never data from `fetch`, `JSON.parse`, storage or user input. The mark is permanent and follows the object, not its contents, so never mutate a marked catalog. In production a key added later is stored unchecked, and lookups already memoized for the stored catalog keep their old answers. In development (`NODE_ENV` is not `"production"`) loading still scans a marked catalog and throws if it holds an unsafe key. A marked catalog loaded where data already exists (a namespace merged into a loaded locale) is merged and sanitized like any other.
-

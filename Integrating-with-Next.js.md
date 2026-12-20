@@ -1,4 +1,4 @@
-A complete, working setup for the App Router on Next.js 16: a `[locale]` segment, localized and typed routes, locale detection with a cookie, static rendering, SEO metadata, and Server and Client Components that share one catalog.
+A complete, working setup for the App Router on Next.js 16: a `[locale]` segment, localized and typed routes, locale detection with a cookie, static rendering, SEO metadata, and Server and Client Components that read the same namespaces.
 
 The code below is copied from [`examples/nextjs-app-router`](https://github.com/Kentakoong/typedintl/tree/main/examples/nextjs-app-router), which is the source of truth: it is type-checked, passes `typedintl check` and is built in CI with both Turbopack and webpack. Clone the repository and run it with `pnpm --filter @typedintl-examples/nextjs-app-router dev`.
 
@@ -6,39 +6,43 @@ The code below is copied from [`examples/nextjs-app-router`](https://github.com/
 
 - Next.js 14, 15 or 16 with the App Router, React 18 or 19, TypeScript 5.4 or newer.
 - `pnpm add @typedintl/core` and `pnpm add -D @typedintl/cli`.
+- The build plugin `withTypedintl` ([below](#precompiled-icu-withtypedintl)) needs Next 15.5+ or 16.4+. It is what loads each namespace in the locale being rendered. On Turbopack that takes Next 16; on Next 15, use webpack.
 
 ## File layout
 
 ```text
 src/
-  proxy.ts                 createProxy(i18n, { routes }) (Next 16; `middleware.ts` before)
+  proxy.ts                 createProxy(i18n, { routes }) (Next 16; `middleware.ts` on Next 14 and 15)
   i18n/
     index.ts               the ONE module: defineI18n + createNextIntl (server and client)
-    locales/<locale>/index.ts      barrel of the locale's namespaces
-    locales/<locale>/<namespace>.ts
+    locales/en/<namespace>.ts      export default defineMessages({ ... })
+    locales/de/<namespace>.ts      export default { ... } satisfies TranslationOf<typeof ns>
   app/
     [locale]/layout.tsx    <html lang dir>, generateStaticParams, setRequestLocale, getMessages
     [locale]/providers.tsx client wrapper around <IntlProvider messages>
     [locale]/page.tsx, checkout/page.tsx, products/[id]/page.tsx
     sitemap.ts             getSitemapEntries, returned as MetadataRoute.Sitemap
     api/greet/route.ts     route handler with runWithLocale
-  components/              Client Components using useTranslations
+  components/              Client Components using useTranslations(namespace)
+package.json               "imports": { "#locales/*": "./src/i18n/locales/en/*.ts" }
 typedintl.config.ts        locales, syntax, catalog pattern (read by the app, the CLI and withTypedintl)
-next.config.ts             withTypedintl(): ICU precompiled per catalog, no parser in the client
+next.config.ts             withTypedintl(): namespaces per locale, ICU precompiled, no parser in the client
 scripts/assert-no-icu-parser.mjs
 ```
 
-**Why `.ts` catalogs, one file per namespace.** TypeScript infers keys and ICU parameters from `as const` objects, which JSON imports cannot give you. One file per feature (`common`, `home`, `checkout`, `product`) keeps diffs small and lets the CLI derive the namespace from the path. `common` holds what every page shares, the other files belong to one feature each.
+**Why `.ts` catalogs, one file per namespace.** Each file is a namespace. `defineMessages` infers keys and ICU parameters from the English words, and the module is what code imports to translate. One file per feature (`common`, `home`, `checkout`, `product`) keeps diffs small and lets each page load only the words it renders. `common` holds what every page shares, the other files belong to one feature each.
 
 ## 1. Write the catalogs
 
-The default locale is the source of truth. Other locales are annotated with `LocaleShape<typeof en>`, so a missing or extra key is a compile error. Nesting is free up to 8 levels (`checkout.payment.card.errors.expired` is 5 deep).
+The default locale is the source of truth: its file is `export default defineMessages({ ... })`. Every other locale's file exports plain words checked with `satisfies TranslationOf<typeof ns>`, so a missing or extra key is a compile error. Nesting is free up to 8 levels (`checkout.payment.card.errors.expired` is 5 deep).
 
 ```ts
 // src/i18n/locales/en/checkout.ts
+import { defineMessages } from "@typedintl/core";
+
 // Nested keys stay readable up to the type-level depth limit of 8 segments:
 // `checkout.payment.card.errors.expired` is 5 deep.
-export const checkout = {
+export default defineMessages({
   title: "Checkout",
   summary: {
     items: "{count, plural, one {# item} other {# items}} in your cart",
@@ -51,20 +55,19 @@ export const checkout = {
       submit: "Pay now",
       errors: {
         required: "Enter your card number.",
-        expired:
-          "This card expired {days, plural, one {# day} other {# days}} ago.",
+        expired: "This card expired {days, plural, one {# day} other {# days}} ago.",
       },
     },
   },
-} as const;
+});
 ```
 
 ```ts
 // src/i18n/locales/de/checkout.ts
-import type { LocaleShape } from "@typedintl/core";
-import type { checkout as enCheckout } from "../en/checkout";
+import type { TranslationOf } from "@typedintl/core";
+import type checkout from "#locales/checkout";
 
-export const checkout: LocaleShape<typeof enCheckout> = {
+export default {
   title: "Kasse",
   summary: {
     items: "{count, plural, one {# Artikel} other {# Artikel}} im Warenkorb",
@@ -77,44 +80,40 @@ export const checkout: LocaleShape<typeof enCheckout> = {
       submit: "Jetzt bezahlen",
       errors: {
         required: "Gib deine Kartennummer ein.",
-        expired:
-          "Diese Karte ist vor {days, plural, one {# Tag} other {# Tagen}} abgelaufen.",
+        expired: "Diese Karte ist vor {days, plural, one {# Tag} other {# Tagen}} abgelaufen.",
       },
     },
   },
-};
+} satisfies TranslationOf<typeof checkout>;
 ```
 
-Each locale folder has a barrel that re-exports its namespaces:
+Code imports a namespace by a name with no language, `#locales/checkout`. One `imports` entry in `package.json` maps those names to the English files:
 
-```ts
-// src/i18n/locales/en/index.ts
-export { checkout } from "./checkout";
-export { common } from "./common";
-export { home } from "./home";
-export { product } from "./product";
+```json
+{
+  "imports": {
+    "#locales/*": "./src/i18n/locales/en/*.ts"
+  }
+}
 ```
+
+There are no per-locale barrels: `withTypedintl` turns `import checkout from "#locales/checkout"` into the namespace, which loads the words of the locale being rendered on demand. An existing app moves to this layout with `typedintl migrate` ([Migrating](Migrating-to-typedintl)).
 
 ## 2. Create the instance once
 
 ```ts
 // src/i18n/index.ts
-import NextLink from "next/link";
 import { defineI18n, type LocaleOf } from "@typedintl/core";
+import { namespaces } from "@typedintl/core/namespace";
 import { createNextIntl } from "@typedintl/core/providers/next";
 import { icuSyntax } from "@typedintl/core/syntax/icu";
+import NextLink from "next/link";
 import config from "../../typedintl.config";
-import * as en from "./locales/en";
 
-// Locales, catalogs and syntax, shared with the CLI through `typedintl.config.ts`. German is
-// loaded on demand: the client bundle carries only English, and the layout hands Client
-// Components the German messages they need (`getMessages`).
-export const i18n = defineI18n({
-  config,
-  messages: en,
-  load: { de: () => import("./locales/de") },
-  syntax: icuSyntax,
-});
+// Locales and syntax, shared with the CLI through `typedintl.config.ts`. No `messages`: each
+// namespace is its catalog module, which `withTypedintl` turns into a namespace that loads the
+// words of the locale being rendered, German included, on demand.
+export const i18n = defineI18n({ config, syntax: icuSyntax, load: namespaces() });
 
 /**
  * The single place that creates the Next.js integration. The same module is imported by Server
@@ -137,7 +136,8 @@ export const {
   // "always": every URL names its locale (`/en/checkout`, `/de/kasse`). There is no unprefixed
   // default-locale URL for a cookie to fight with, and every page has one canonical URL.
   prefixMode: "always",
-  // Typed routes: only these keys are accepted by `Link`, `getPathname` and `getSeoMetadata`.
+  // Typed routes: `routes.withLocale()` accepts only these keys, with their params. `Link`,
+  // `getPathname` and `getSeoMetadata` take any path (concrete URLs, `usePathname()`), unchecked.
   pathnames: {
     "/": "/",
     "/checkout": { en: "/checkout", de: "/kasse" },
@@ -148,13 +148,12 @@ export const {
 
 export type Locale = LocaleOf<typeof i18n>;
 
-export const SITE_ORIGIN =
-  process.env["NEXT_PUBLIC_SITE_ORIGIN"] ?? "http://localhost:3000";
+export const SITE_ORIGIN = process.env["NEXT_PUBLIC_SITE_ORIGIN"] ?? "http://localhost:3000";
 ```
 
-`defineI18n` takes the locales and the syntax from `typedintl.config.ts` (the file the CLI reads) and types every key from the `en` barrel; the German module that `load` imports is checked against it. `createNextIntl(i18n, options)` reuses its catalogs, loaders, syntax and `timeZone` and adds the routing: `prefixMode`, `pathnames` (or a prebuilt `routes`), `navigation` and, on the server, `getRootParamLocale` / `resolveLocale`. Turbopack has no `import.meta.glob`, so loaders are a map here; `load: { de }` with a static `import * as de` bundles German instead. The config form, `createNextIntl({ defaultLocale, locales: { en, de }, syntax, ... })`, works too.
+`defineI18n` takes the locales and the syntax from `typedintl.config.ts` (the file the CLI reads). `load: namespaces()` from `@typedintl/core/namespace` means the words come from the namespaces the code imports, not from one catalog: there is no `messages` option. `createNextIntl(i18n, options)` reuses the instance's locales, loading, syntax and `timeZone` and adds the routing: `prefixMode`, `pathnames` (or a prebuilt `routes`), `navigation` and, on the server, `getRootParamLocale` / `resolveLocale`.
 
-**Lazy locales.** The server loads German once per process when a request needs it. The client instance only has the bundled English, so the layout passes Client Components the German messages with `getMessages()` ([step 4](#4-layout-and-provider)).
+**Namespaces.** A component passes the namespace it imports: `await getTranslations(checkout)` in a Server Component, `useTranslations(checkout)` in a Client Component, and `getTranslations(checkout, "summary")` for a subtree. The `t` they return is typed by that namespace's words. Each locale's words are a chunk of their own, loaded when a render needs them; the server loads them once per process. Without the build plugin a namespace carries only the default locale's words. See [Organizing translations](Organizing-Translations#lazy-loading-locales-and-namespaces).
 
 **Dates.** Set `timeZone` (an IANA zone such as `"Europe/Berlin"`) on `defineI18n` or in the `createNextIntl` options when messages format dates (`{d, date}`): the server and the browser then render the same text, and hydration matches.
 
@@ -162,7 +161,7 @@ Both Server and Client Components import this module. The package resolves `@typ
 
 `prefixMode: "always"` gives every page exactly one URL per locale (`/en/checkout`, `/de/kasse`). With `"as-needed"` the unprefixed URL belongs to the default locale, and the proxy sends a visitor whose cookie or `Accept-Language` names another locale from `/` to `/de`; a link that switches back to the default locale goes through `/en/...` so the proxy can update the cookie first. Pick `"as-needed"` if you want the default locale to own `/`.
 
-`pathnames` is the typed route table: `getSeoMetadata`, `routes.withLocale` and `getPathname` only accept its keys and require the params of dynamic segments. `Link` takes a plain string for `href`, so keep your links to keys of this table.
+`pathnames` is the typed route table: `routes.withLocale` only accepts its keys and requires the params of dynamic segments. `Link`, `getPathname` and `getSeoMetadata` take any path, a route key or a concrete URL such as the result of `usePathname()`, and do not check it against the table, so keep the paths you pass them in step with `pathnames`.
 
 ## 3. Detect the locale in the proxy
 
@@ -171,10 +170,10 @@ Both Server and Client Components import this module. The package resolves `@typ
 import { createProxy } from "@typedintl/core/providers/next/proxy";
 import { i18n, routes } from "./i18n";
 
-// Next.js 16 calls this file `proxy.ts` (`middleware.ts` before). It rewrites `/de/kasse` to the
-// `[locale]/checkout` route, and remembers the locale a URL names in the `locale` cookie. `/` and
-// `/checkout` name no locale: it detects one (cookie, then Accept-Language), redirects to the
-// localized URL and adds `Vary`.
+// Next.js 16 calls this file `proxy.ts` (on Next 14 and 15 it is `middleware.ts`, exporting
+// `middleware`). It rewrites `/de/kasse` to the `[locale]/checkout` route, and remembers the locale
+// a URL names in the `locale` cookie. `/` and `/checkout` name no locale: it detects one (cookie,
+// then Accept-Language), redirects to the localized URL and adds `Vary`.
 export const proxy = createProxy(i18n, { routes });
 
 export const config = {
@@ -183,12 +182,21 @@ export const config = {
 };
 ```
 
-`createProxy` from `@typedintl/core/providers/next/proxy` builds the whole proxy from the route table, in every prefix mode. Its options are `routes` (required), `cookie` (a name, or [`SetLocaleCookieOptions`](Server-Reference#setlocalecookieoptions) such as `{ name: "locale", domain: ".example.com", maxAge }`; `false` disables it) and `localeDetection` (`false` serves URLs without a locale in the default locale). Its behavior:
+`createProxy` from `@typedintl/core/providers/next/proxy` builds the whole proxy from the route table, in every prefix mode. Its options:
+
+- `routes` (required): the route table.
+- `cookie`: a name, or [`SetLocaleCookieOptions`](Server-Reference#setlocalecookieoptions) such as `{ name: "locale", domain: ".example.com", maxAge }`; `false` neither reads nor writes it. The cookie is validated when `createProxy` is called: an invalid name, path or domain, a `sameSite` other than `"Lax"`, `"Strict"` or `"None"`, or `sameSite: "None"` without `secure: true` throws a `TypeError` at startup.
+- `localeDetection`: `false` serves URLs without a locale in the default locale.
+- `preferred`: a function of the request, which may be async, returning the user's own choice (an account's language). It wins over the URL and detection: a page in another locale is redirected to the chosen one's URL, and the cookie is set to it. Returning `null` or `undefined` falls through; one that throws or rejects is logged and ignored. With it, the proxy returns a promise.
+- `ignoredPaths`: prefixes (or a function of the pathname) the proxy passes through untouched, for paths the `matcher` cannot express. `preferred` is not called for them.
+
+Its behavior:
 
 - A URL that names its locale (`/de/kasse`) is rewritten to the internal route. `/de/kasse` becomes `/de/checkout`, because there is no `app/[locale]/kasse` folder. Passing such a URL through unchanged would 404. If the `locale` cookie holds another locale, the response sets it to `de`, so a visitor who follows a German link keeps German.
 - The internal slug under a locale (`/de/checkout`) is redirected with a 308 to its public URL (`/de/kasse`), so a page has one canonical URL. `/de/kasse` is already public, so it is rewritten and there is no loop.
 - Any other URL names no locale, so the locale is detected: the `locale` cookie, then `Accept-Language`, then `defaultLocale`. The visitor is redirected with a 307 to the URL for that locale: `/checkout` with `Accept-Language: de` becomes `/de/kasse`, and a visitor with a `locale=de` cookie who opens `/` lands on `/de`.
-- Only responses that depended on detection get `Vary: Accept-Language, Cookie`, so shared caches never serve one visitor's language to another, while pages whose URL names the locale stay cacheable.
+- Only responses that depended on detection get `Vary: Accept-Language, Cookie`, so shared caches never serve one visitor's language to another, while pages whose URL names the locale stay cacheable. Redirects that depend on detection also carry `Cache-Control: no-store`.
+- A path is read as the URL it is: escapes of unreserved characters are decoded before the locale segment is matched (`/%64e/kasse` is `/de/kasse`), and an encoded `%2F` never becomes a separator.
 
 The `basePath` of `next.config.ts` is kept on every URL the proxy builds. One domain per locale is not supported. The [reference](Next.js-Reference#createproxyi18n-options) has the status codes for each prefix mode.
 
@@ -196,17 +204,12 @@ The `basePath` of `next.config.ts` is kept on every URL the proxy builds. One do
 
 ```tsx
 // src/app/[locale]/layout.tsx
+import { getLocaleInfo } from "@typedintl/core/seo";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { getLocaleInfo } from "@typedintl/core/seo";
+import common from "#locales/common";
 import { LocaleSwitcher } from "../../components/locale-switcher";
-import {
-  Link,
-  getMessages,
-  getTranslations,
-  routes,
-  setRequestLocale,
-} from "../../i18n";
+import { Link, getMessages, getTranslations, routes, setRequestLocale } from "../../i18n";
 import { Providers } from "./providers";
 
 // Pre-render every locale at build time. Combined with `setRequestLocale` below, pages
@@ -230,18 +233,14 @@ export default async function LocaleLayout({
   // Pin the locale for this request so every Server Component below can call
   // `getTranslations()` without a `params` prop.
   setRequestLocale(locale);
-  const t = await getTranslations("common");
+  const t = await getTranslations(common);
   const { lang, dir } = getLocaleInfo(locale);
 
   return (
     <html lang={lang} dir={dir}>
       <body>
-        {/* Only the namespaces Client Components use; nothing for the bundled English. */}
-        <Providers
-          messages={await getMessages({
-            namespaces: ["common", "home", "checkout"],
-          })}
-        >
+        {/* The locale of the URL: Client Components load the namespaces they import in it. */}
+        <Providers messages={await getMessages()}>
           <header>
             <strong>{t("appName")}</strong>
             <nav>
@@ -265,14 +264,14 @@ export default async function LocaleLayout({
 // src/app/[locale]/providers.tsx
 "use client";
 
-import type { ReactNode } from "react";
 import type { ClientMessages } from "@typedintl/core/providers/next";
+import type { ReactNode } from "react";
 import { IntlProvider, type Locale } from "../../i18n";
 
 /**
- * Render `IntlProvider` in a Client Component. The server layout calls `getMessages()`
- * and passes the result to this wrapper. The messages carry the locale
- * of the URL and, for the lazily loaded German, its messages: server and client render the same
+ * The server build of `IntlProvider` throws (a Server Component cannot provide client context),
+ * so Client Components get their provider from this thin client wrapper. `messages` (from
+ * `getMessages()` in the layout) carry the locale of the URL: server and client render the same
  * text, and hydration matches.
  */
 export function Providers({
@@ -288,57 +287,39 @@ export function Providers({
 
 `setRequestLocale(locale)` pins the locale for the request, so Server Components can call `getTranslations()` without a `params` prop and the pages stay statically rendered. It throws a `RangeError` for a locale the config does not list, so check `params.locale` first (call `notFound()` for others), as the layout above does. Call it in the layout and in every page (layouts and pages render independently). The server build of `IntlProvider` throws when rendered directly. Keep the provider in the client wrapper shown above.
 
-`getMessages()` returns the request locale's messages as plain data (`{ locale, catalog, icu? }`). For English, which the client bundles, the catalog is empty. For the lazily loaded German, it holds the namespaces listed in `namespaces` (all of them without it), and with `withTypedintl` their precompiled ICU in `icu`. The client `IntlProvider` takes its `locale` from them and, for a lazy locale, renders through an instance of its own seeded with those messages, so Client Components render German on the server and hydrate without fetching the catalog chunk. Do not call the client `setRequestLocale` to choose the server render's locale: during SSR it is a no-op, because the client instance is shared between requests.
+`getMessages()` returns plain data for the client `IntlProvider` (`{ locale, catalog, icu? }`), which takes its `locale` from it, so Client Components render in the locale of the URL on the server and in the browser. The words of Client Components travel with the page: `withTypedintl` wraps each route segment whose Client Components import namespaces, and the segment sends their words, in the request's locale, with its RSC payload. The browser has them before hydration and on a client navigation, without a request of its own. Do not call the client `setRequestLocale` to choose the server render's locale: during SSR it is a no-op, because the client instance is shared between requests.
 
 ## 5. Server Components and rich text
 
 ```tsx
 // src/app/[locale]/page.tsx
-import type { Metadata } from "next";
 import { getSeoMetadata } from "@typedintl/core/seo";
+import type { Metadata } from "next";
+import home from "#locales/home";
 import { Inbox } from "../../components/inbox";
-import {
-  SITE_ORIGIN,
-  getLocale,
-  getTranslations,
-  routes,
-  setRequestLocale,
-} from "../../i18n";
+import { SITE_ORIGIN, getLocale, getTranslations, routes, setRequestLocale } from "../../i18n";
 
 type Props = { params: Promise<{ locale: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale: raw } = await params;
-  const locale =
-    routes.locales.find((candidate) => candidate === raw) ??
-    routes.defaultLocale;
+  const locale = routes.locales.find((candidate) => candidate === raw) ?? routes.defaultLocale;
   setRequestLocale(locale);
-  const t = await getTranslations("home");
-  const seo = getSeoMetadata({
-    origin: SITE_ORIGIN,
-    locale,
-    pathname: "/",
-    routes,
-  });
+  const t = await getTranslations(home);
+  const seo = getSeoMetadata({ origin: SITE_ORIGIN, locale, pathname: "/", routes });
   return {
     title: t("title", { name: "Ada" }),
     description: t("subtitle"),
     // canonical + hreflang (`alternates.languages`, including `x-default`).
     alternates: { canonical: seo.canonical, languages: seo.languages },
-    openGraph: {
-      locale: seo.openGraph.locale,
-      alternateLocale: seo.openGraph.alternateLocale,
-    },
+    openGraph: { locale: seo.openGraph.locale, alternateLocale: seo.openGraph.alternateLocale },
   };
 }
 
 export default async function HomePage({ params }: Props) {
   const { locale: raw } = await params;
-  setRequestLocale(
-    routes.locales.find((candidate) => candidate === raw) ??
-      routes.defaultLocale,
-  );
-  const t = await getTranslations("home");
+  setRequestLocale(routes.locales.find((candidate) => candidate === raw) ?? routes.defaultLocale);
+  const t = await getTranslations(home);
   const locale = await getLocale();
   return (
     <>
@@ -360,7 +341,34 @@ export default async function HomePage({ params }: Props) {
 }
 ```
 
-`getTranslations("home")` returns a `t` scoped to `home`, typed against the default catalog: a wrong key, a missing parameter or an unknown parameter is a type error. ICU plurals and rich-text tags work as on the client: each tag needs a renderer, and the result is a `ReactNode`.
+`getTranslations(home)` returns a `t` typed by the `home` namespace's words: a wrong key, a missing parameter or an unknown parameter is a type error. ICU plurals and rich-text tags work as on the client: each tag needs a renderer, and the result is a `ReactNode`. A second argument scopes `t` to a subtree, as the checkout page does:
+
+```tsx
+// src/app/[locale]/checkout/page.tsx
+import checkout from "#locales/checkout";
+import { CheckoutForm } from "../../../components/checkout-form";
+import { getTranslations, routes, setRequestLocale } from "../../../i18n";
+
+type Props = { params: Promise<{ locale: string }> };
+
+const toLocale = (raw: string) =>
+  routes.locales.find((candidate) => candidate === raw) ?? routes.defaultLocale;
+
+export default async function CheckoutPage({ params }: Props) {
+  setRequestLocale(toLocale((await params).locale));
+  const t = await getTranslations(checkout);
+  // A subtree of the namespace: keys below `summary`.
+  const tSummary = await getTranslations(checkout, "summary");
+  return (
+    <>
+      <h1>{t("title")}</h1>
+      <p>{tSummary("items", { count: 3 })}</p>
+      <p>{tSummary("total", { amount: 59.9 })}</p>
+      <CheckoutForm />
+    </>
+  );
+}
+```
 
 ## 6. Client Components
 
@@ -369,11 +377,12 @@ export default async function HomePage({ params }: Props) {
 "use client";
 
 import { useState } from "react";
+import home from "#locales/home";
 import { useTranslations } from "../i18n";
 
-/** A Client Component: `useTranslations` is typed against the default catalog, scoped to "home". */
+/** A Client Component: `useTranslations(home)` is typed by the `home` namespace's words. */
 export function Inbox() {
-  const t = useTranslations("home");
+  const t = useTranslations(home);
   const [count, setCount] = useState(1);
   return (
     <section>
@@ -390,23 +399,56 @@ export function Inbox() {
 ```
 
 ```tsx
+// src/components/checkout-form.tsx
+"use client";
+
+import { useState } from "react";
+import checkout from "#locales/checkout";
+import { useTranslations } from "../i18n";
+
+export function CheckoutForm() {
+  const t = useTranslations(checkout);
+  const [card, setCard] = useState("");
+  const [expiredDays, setExpiredDays] = useState<number | null>(null);
+  const missing = card.trim().length === 0;
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        // Pretend the payment API said the card expired 3 days ago.
+        setExpiredDays(missing ? null : 3);
+      }}
+    >
+      <h2>{t("payment.title")}</h2>
+      <label>
+        {t("payment.card.label")}
+        <input value={card} onChange={(event) => setCard(event.target.value)} />
+      </label>
+      {/* Deep key: checkout.payment.card.errors.* */}
+      <p role="alert">
+        {expiredDays === null ? "" : t("payment.card.errors.expired", { days: expiredDays })}
+      </p>
+      <button type="submit">{t("payment.card.submit")}</button>
+      {missing ? <p>{t("payment.card.errors.required")}</p> : null}
+    </form>
+  );
+}
+```
+
+```tsx
 // src/components/locale-switcher.tsx
 "use client";
 
-import {
-  Link,
-  routes,
-  useLocale,
-  useLocalizedPathname,
-  useTranslations,
-} from "../i18n";
+import common from "#locales/common";
+import { Link, routes, useLocale, useLocalizedPathname, useTranslations } from "../i18n";
 
 /**
  * `usePathname()` returns the pathname without the locale prefix, and `Link` localizes it again
  * for the target locale (so `/de/kasse` becomes `/en/checkout`).
  */
 export function LocaleSwitcher() {
-  const t = useTranslations("common");
+  const t = useTranslations(common);
   const [current] = useLocale();
   const pathname = useLocalizedPathname();
   return (
@@ -427,22 +469,18 @@ export function LocaleSwitcher() {
 }
 ```
 
-`useLocalizedPathname()` returns the pathname without the locale prefix, and `Link` localizes it again for the target locale, so `/de/kasse` links to `/en/checkout`. With `prefixMode: "as-needed"`, a link that switches to the default locale keeps its prefix (`/en/checkout`): the proxy stores `en` in the cookie and redirects to `/checkout`, so the stored `de` cannot send the visitor back.
+`useTranslations(namespace)` is the client counterpart of `getTranslations(namespace)`, with the same types; it throws in a Server Component. `useLocalizedPathname()` returns the pathname without the locale prefix, and `Link` localizes it again for the target locale, so `/de/kasse` links to `/en/checkout`. With `prefixMode: "as-needed"`, a link that switches to the default locale keeps its prefix (`/en/checkout`): the proxy stores `en` in the cookie and redirects to `/checkout`, so the stored `de` cannot send the visitor back.
 
 ## 7. SEO
 
-`getSeoMetadata` returns the canonical URL, the `hreflang` alternates (with `x-default`) and the OpenGraph locales for a typed route. Map them to Next's `alternates` in `generateMetadata`:
+`getSeoMetadata` returns the canonical URL, the `hreflang` alternates (with `x-default`) and the OpenGraph locales for a route. `seo.openGraph.locale` is in Open Graph's `language_TERRITORY` form (`en` is `en_US`, `de` is `de_DE`). Map them to Next's `alternates` in `generateMetadata`:
 
 ```tsx
 // src/app/[locale]/products/[id]/page.tsx
-import type { Metadata } from "next";
 import { getSeoMetadata } from "@typedintl/core/seo";
-import {
-  SITE_ORIGIN,
-  getTranslations,
-  routes,
-  setRequestLocale,
-} from "../../../../i18n";
+import type { Metadata } from "next";
+import product from "#locales/product";
+import { SITE_ORIGIN, getTranslations, routes, setRequestLocale } from "../../../../i18n";
 
 type Props = { params: Promise<{ locale: string; id: string }> };
 
@@ -458,12 +496,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale: raw, id } = await params;
   const locale = toLocale(raw);
   setRequestLocale(locale);
-  const t = await getTranslations("product");
+  const t = await getTranslations(product);
   const seo = getSeoMetadata({
     origin: SITE_ORIGIN,
     locale,
     pathname: "/products/[id]",
-    params: { id }, // required by the route key, checked by TypeScript
+    params: { id }, // fills the dynamic segment
     routes,
   });
   return {
@@ -475,7 +513,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProductPage({ params }: Props) {
   const { locale, id } = await params;
   setRequestLocale(toLocale(locale));
-  const t = await getTranslations("product");
+  const t = await getTranslations(product);
   return (
     <>
       <h1>{t("title", { id })}</h1>
@@ -491,8 +529,8 @@ Set `NEXT_PUBLIC_SITE_ORIGIN` to your production origin; with a `basePath`, incl
 
 ```ts
 // src/app/sitemap.ts
-import type { MetadataRoute } from "next";
 import { getSitemapEntries } from "@typedintl/core/seo";
+import type { MetadataRoute } from "next";
 import { SITE_ORIGIN, routes } from "../i18n";
 
 // `/sitemap.xml`: one entry per localized URL, each listing its translations as `hreflang`
@@ -514,6 +552,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 ```ts
 // src/app/api/greet/route.ts
 import { detectLocale, runWithLocale } from "@typedintl/core/server";
+import home from "#locales/home";
 import { getTranslations, routes } from "../../../i18n";
 
 /**
@@ -526,7 +565,7 @@ export function GET(request: Request): Promise<Response> {
     defaultLocale: routes.defaultLocale,
   });
   return runWithLocale(locale, async () => {
-    const t = await getTranslations("home");
+    const t = await getTranslations(home);
     return Response.json(
       { locale, message: t("title", { name: "Ada" }) },
       { headers: { Vary: "Accept-Language, Cookie" } },
@@ -535,7 +574,7 @@ export function GET(request: Request): Promise<Response> {
 }
 ```
 
-Route handlers have no React request scope, so detect the locale yourself and run the work in `runWithLocale`.
+Route handlers have no React request scope, so detect the locale yourself and run the work in `runWithLocale`. `getTranslations(home)` loads the namespace's words in that locale, as in a Server Component.
 
 ## Without locale-prefixed routing
 
@@ -543,19 +582,14 @@ The example puts the locale in the URL (`/de/kasse`). To keep one URL per page a
 
 ```ts
 // src/i18n/index.no-prefix.ts
-import NextLink from "next/link";
 import { defineI18n, type LocaleOf } from "@typedintl/core";
+import { namespaces } from "@typedintl/core/namespace";
 import { createNextIntl } from "@typedintl/core/providers/next";
 import { icuSyntax } from "@typedintl/core/syntax/icu";
+import NextLink from "next/link";
 import config from "../../typedintl.config";
-import * as en from "./locales/en";
 
-export const i18n = defineI18n({
-  config,
-  messages: en,
-  load: { de: () => import("./locales/de") },
-  syntax: icuSyntax,
-});
+export const i18n = defineI18n({ config, syntax: icuSyntax, load: namespaces() });
 
 export const {
   routes,
@@ -598,11 +632,7 @@ export function LocaleLinks() {
   return (
     <nav>
       {routes.locales.map((locale) => (
-        <a
-          key={locale}
-          href={`/${locale}${pathname === "/" ? "" : pathname}`}
-          hrefLang={locale}
-        >
+        <a key={locale} href={`/${locale}${pathname === "/" ? "" : pathname}`} hrefLang={locale}>
           {locale}
         </a>
       ))}
@@ -620,26 +650,25 @@ Trade-offs: every page response depends on the cookie and `Accept-Language` (it 
 import { withTypedintl } from "@typedintl/cli/next";
 import type { NextConfig } from "next";
 
-const config: NextConfig = {
-  // typedintl is a workspace package here; consumers installing from npm do not need this.
-  transpilePackages: [],
-};
+const config: NextConfig = { reactStrictMode: true };
 
-// Precompiles each catalog's ICU messages at build time (webpack and Turbopack) and swaps
-// `@typedintl/core/syntax/icu` for its parser-free build, so the ICU parser never reaches the client.
-// `root` is where typedintl.config.ts lives, so `next build <dir>` works from any directory.
+// Loads each namespace per locale and precompiles each catalog's ICU messages at build time
+// (webpack and Turbopack), and swaps `@typedintl/core/syntax/icu` for its parser-free build, so the
+// ICU parser never reaches the client. `root` is where typedintl.config.ts lives, so
+// `next build <dir>` works from any directory.
 export default withTypedintl(config, { root: import.meta.dirname });
 ```
 
 `withTypedintl` from `@typedintl/cli/next` changes nothing in the app code: `src/i18n/index.ts` keeps `icuSyntax` from `@typedintl/core/syntax/icu`. For both bundlers, and for server and client compilations alike, it:
 
-- runs a loader on each catalog module (the `catalogs` globs of `typedintl.config.ts`, `.ts`, `.js` or `.json`) that appends `registerCompiled({...IR})`, the catalog's messages parsed at build time with the app's own `@typedintl/core`. A JSON catalog becomes a JavaScript module with the same default and named exports. An invalid ICU message fails the build at its `file:line:column`.
+- turns each import of a default-locale catalog module that exports `defineMessages(...)` (`#locales/checkout`) into the namespace, which imports each locale's words as a chunk of its own when a render needs them. Nothing is written to disk. A route segment whose Client Components import namespaces sends their words with its RSC payload. This needs webpack, or Turbopack on Next 16; Turbopack on Next 15 renders every locale in the default locale's words, and the plugin warns.
+- runs a loader on each catalog module (the `catalogs` globs of `typedintl.config.ts`, `.ts` or `.js` modules) that appends `registerCompiled({...IR})`, the catalog's messages parsed at build time with the app's own `@typedintl/core`. An invalid ICU message fails the build at its `file:line:column`.
 - fails the build on a catalog key named `__proto__`, `constructor` or `prototype`, and marks the catalogs it could verify with `trustedCatalog` (from `@typedintl/core/trust`), so loading them skips the runtime key scan. This part runs for every `config.syntax` and with `precompile: false` too; see [build-verified catalogs](Organizing-Translations#build-verified-catalogs).
 - aliases the exact specifier `@typedintl/core/syntax/icu` to `@typedintl/core/syntax/icu/precompiled`, the same API without the parser. webpack gets `resolve.alias["@typedintl/core/syntax/icu$"]` and `module.rules` entries; Turbopack gets `turbopack.resolveAlias` and `turbopack.rules`. On Next 16 the rules use `condition: { all: [{ not: "foreign" }, ...] }`; Next 15 has no `condition`, so there is one rule per catalog glob instead (keyed `./<glob>`, which never matches `node_modules`).
 
 Dependencies keep the parser, as with Vite: importers in `node_modules` that name `@typedintl/core/syntax/icu` are rewritten to import the real parser (they may format templates no catalog glob lists). This needs webpack or Next 16 on Turbopack; Next 15's Turbopack rules have no `foreign` condition, so there `node_modules` importers get the alias. Modules of your own that format strings that are not in a catalog can keep the parser with `exclude`: `withTypedintl(config, { exclude: ["src/admin/**"] })` rewrites their `@typedintl/core/syntax/icu` imports the same way.
 
-In this example that takes the ICU parser out of the client bundle, about 8 KB gzip. Both `next build` (Turbopack) and `next build --webpack` are checked: `pnpm build` runs each and then `scripts/assert-no-icu-parser.mjs`. The example uses Next 16.5. A separate Next 15.5 consumer build also passes with webpack. Pass `{ precompile: false }` to keep the parser and only check ICU syntax (and the catalog keys). `root` defaults to `process.cwd()`; it is set to `import.meta.dirname` above so `next build examples/nextjs-app-router` from the repository root finds the config. Turbopack runs the loader with plain-JSON options. A catalog that the loader cannot read statically keeps the parser for that module, with a build warning. Editing `typedintl.config.ts` during `next dev` reloads the loader's setup.
+In this example that takes the ICU parser out of the client bundle, about 8 KB gzip. Both `next build` (Turbopack) and `next build --webpack` are checked: `pnpm build` runs each and then `scripts/assert-no-icu-parser.mjs`. The example uses Next 16.5. A separate Next 15.5 consumer build also passes with webpack. Pass `{ precompile: false }` to keep the parser and only check ICU syntax (and the catalog keys), or `{ precompile: "client" }` to precompile the browser build only, for size-capped servers. `root` defaults to `process.cwd()`; it is set to `import.meta.dirname` above so `next build examples/nextjs-app-router` from the repository root finds the config. Turbopack runs the loader with plain-JSON options. A catalog that the loader cannot read statically keeps the parser for that module, with a build warning. Editing `typedintl.config.ts` during `next dev` reloads the loader's setup, and an edited language file updates in place.
 
 ## Checks and CI
 
@@ -653,7 +682,8 @@ export default defineConfig({
   syntax: "icu",
   catalogs: "src/i18n/locales/{locale}/{namespace}.ts",
   include: ["src/**/*.{ts,tsx}"],
-  dynamicPrefixes: ["common.language."],
+  // The shop's name reads the same in every locale: `untranslated` skips it.
+  rules: { untranslated: ["warning", { allow: ["Typed Shop"] }] },
 });
 ```
 
@@ -668,12 +698,12 @@ export default defineConfig({
 }
 ```
 
-`typedintl check` fails the build on a key used in code but missing from the default catalog, a missing translation, a placeholder mismatch between locales and a missing plural category. `dynamicPrefixes` covers the one dynamic key in the example (``t(`language.${locale}`)``). Run it in CI next to `next build`.
+`typedintl check` fails the build on a key used in code but missing from the default catalog, a missing translation, a placeholder mismatch between locales and a missing plural category. The one dynamic key in the example, ``t(`language.${locale}`)``, needs no configuration: `check` reads the keys it can name from the type of `locale` (`"en" | "de"`). Run it in CI next to `next build`.
 
 ## SSR and hydration
 
 - The locale always comes from the URL (`params.locale`), never from the browser, so the server and the client render the same text.
-- The client bundles only the default locale's catalog. Client Components need the current locale's messages on the first render, so the layout sends a lazy locale's messages with `getMessages()` and `<IntlProvider messages>` renders with them, on the server and during hydration. Without them, a lazy locale renders its keys' fallbacks on the server, and a development warning says so (see [Organizing translations](Organizing-Translations#lazy-loading-locales-and-namespaces)).
+- Each locale's words of a namespace are a chunk of their own. A page sends the words its Client Components use, in its locale, with its RSC payload, so they render with them on the server and during hydration, and a German page loads German words only.
 - Do not read `Date.now()` in a Client Component render. Pass `now` to `<IntlProvider>` so `useNow()` is the same on both sides.
 - Dates in messages are formatted in the host's time zone unless you set `timeZone` on `defineI18n` (or `createNextIntl`). Set it so the server and the browser agree.
 
@@ -687,8 +717,10 @@ export default defineConfig({
 
 - **404 on a localized URL.** The proxy must rewrite `/de/kasse` to `/de/checkout`. If you do not use localized `pathnames`, a prefix-only proxy is enough.
 - **Redirect loop.** A request that matches no route must not be redirected to itself. The proxy rewrites, never redirects, a request that is already the public URL for its locale.
-- **German text shows English on the server.** A lazy locale's messages are not in the client bundle: pass `messages={await getMessages()}` to the client `IntlProvider`. The client `setRequestLocale` does nothing during SSR.
+- **German pages show English words.** A namespace carries only the default locale's words without the build plugin, and on Turbopack with Next 15. Wrap `next.config.ts` in `withTypedintl`, and use Next 16 or webpack.
+- **`TypeError` when the proxy starts.** The cookie options are checked when `createProxy` is called: `sameSite: "None"` needs `secure: true`, and a name, path or domain must be valid in a cookie.
 - **A page that is suddenly dynamic.** Reading `headers()` or `cookies()` opts out of static rendering. Detection belongs in the proxy, and pages use `setRequestLocale`.
 - **Unconfigured locale in `params`.** `params.locale` is any string. Narrow it with `routes.locales.find(...)` and call `notFound()`.
 - **Calling a client hook on the server.** `useTranslations` and `useLocale` throw in Server Components. Use `getTranslations` there.
+- **Reading words off the import.** `import checkout from "#locales/checkout"` is a namespace handle, not the words: `checkout.title` is a type error. Pass it to `getTranslations` or `useTranslations`.
 - **Typing deeper than 8 levels.** Keys below the eighth level are not typed. Flatten the catalog.

@@ -1,21 +1,21 @@
-typedintl has no code generation. Every guarantee below comes from TypeScript types computed from the objects you pass to `createIntl`. This guide lists what is checked, where each check stops, and how to read the errors.
+typedintl has no code generation. Every guarantee below comes from TypeScript types computed from your catalogs: the namespace modules you import, or the objects you pass to `createIntl`. This guide lists what is checked, where each check stops, and how to read the errors.
 
 ## What is checked
 
 | Check                                    | When it works                                                                               |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `t("key")` exists                        | Always: keys come from the default locale's catalog, even when it is a widened JSON import. |
-| Parameters are required, exact and typed | The default catalog is `as const` (or otherwise has literal message types).                 |
-| Other locales have the same keys         | They are annotated `LocaleShape<typeof en>`.                                                |
-| `setLocale("xx")` is a configured locale | Always: the locale union comes from the keys of `locales`.                                  |
+| `t("key")` exists                        | Always: keys come from the default locale's catalog, even when its messages are widened to `string`. |
+| Parameters are required, exact and typed | The default catalog is `defineMessages({ ... })` or `as const` (or otherwise has literal message types). |
+| Other locales have the same keys         | Their files are `satisfies TranslationOf<typeof ns>` (also each placeholder and tag), or annotated `LocaleShape<typeof en>`. |
+| `setLocale("xx")` is a configured locale | Always: the locale union comes from `locales` (the config's list, or the keys of `createIntl`'s map). |
 | Rich-text renderers per tag              | Always for literal messages; the result type follows what the renderers return.             |
 | Route params of localized routes         | `defineLocalizedRoutes` is given `pathnames`.                                               |
 | Error codes have translations            | You declare the contract with `VerifyErrorMessages`.                                        |
-| Call-site params for JSON catalogs       | Not by `tsc`. `typedintl check` covers it (`missing-param`, `unknown-param`).               |
+| Call-site params for widened messages    | Not by `tsc`. `typedintl check` covers it (`missing-param`, `unknown-param`).               |
 
 ## Catalogs and exact parameters
 
-Write the default catalog with `as const`. TypeScript then keeps each message as a string literal type and the library parses it at the type level: `"Hello {name}"` requires `{ name: string | number }`, and anything else is an error.
+Write the default catalog with `as const` (a namespace module's `defineMessages({ ... })` needs none: it infers literal types). TypeScript then keeps each message as a string literal type and the library parses it at the type level: `"Hello {name}"` requires `{ name: string | number }`, and anything else is an error.
 
 ```ts
 import { createIntl, type LocaleShape } from "@typedintl/core";
@@ -175,7 +175,7 @@ The syntax and the rich-result type are part of a translator's type too: an ICU 
 
 - **Nesting deeper than 8 segments** is not typed, unless `Register["maxDepth"]` raises the limit. See [Organizing translations](Organizing-Translations#nesting-and-key-depth).
 - **Very long ICU messages** (more than 40 cases in one `plural` or `select`, more than 80 arguments and branches, more than 128 nested braces) get a `"[typedintl] message too complex"` parameter. See [Troubleshooting](Troubleshooting#message-too-complex).
-- **Loaded translations are not type-checked.** Only the default locale you pass to `createIntl` types `t()`. Other locales loaded from JSON or a TMS are verified by `typedintl check`, not by `tsc`.
+- **Translations are checked only where they are annotated.** Only the default locale types `t()`. Another language's file is checked against it by `satisfies TranslationOf<typeof ns>` or `LocaleShape<typeof en>`; words that arrive at runtime (a fetch, a TMS) are not type-checked. `typedintl check` verifies every catalog module either way.
 - **Dynamic keys** (`t(`a.${b}`)`) are not typed. See [Organizing translations](Organizing-Translations#dynamic-keys).
 
 ## Reading type errors
@@ -268,13 +268,13 @@ See the [parameter table](Message-Syntax#parameter-inference) for the type each 
 
 ### Parameters are not checked at all
 
-If `t("greeting", { anything: 1 })` compiles, the catalog was not declared `as const`, so its messages were widened to `string`. Add `as const` to the default-locale catalog. For catalogs loaded from JSON, `resolveJsonModule` widens strings too: generate `.ts` catalogs with `typedintl migrate --from json --to ts`.
+If `t("greeting", { anything: 1 })` compiles, the catalog was not declared `as const`, so its messages were widened to `string`. Add `as const` to the default-locale catalog, or write it as a namespace module with `defineMessages({ ... })`, which keeps the literal types. A JSON import widens strings too, which is why catalogs are modules: `typedintl migrate --from json` converts JSON files to namespace modules.
 
 ### Keys or namespaces are `never`
 
 If every key is rejected with "not assignable to parameter of type 'never'", or `useTranslations("checkout")` accepts no namespace, look for an import cycle through the instance. A typical one: `intl.ts` imports a loader module, and the loader derives its `Locale` type from the instance (`ReturnType<typeof intl.getLocale>`). TypeScript breaks the cycle by widening one side, and the catalog type is lost. Declare `const locales = [...] as const` and the default catalog in a standalone module and derive `Locale` from that, as shown in [Organizing translations](Organizing-Translations#keep-locale-types-out-of-the-instance-module).
 
-The same symptom appears when the default catalog is typed as a plain `Record<string, string>` or loaded from JSON without `as const`; see [Parameters are not checked at all](#parameters-are-not-checked-at-all).
+The same symptom appears when the default catalog is typed as a plain `Record<string, string>`; see [Parameters are not checked at all](#parameters-are-not-checked-at-all).
 
 ### A locale is missing a key
 
