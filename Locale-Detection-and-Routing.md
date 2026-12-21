@@ -49,7 +49,7 @@ Matching is done by an in-house RFC 4647 style matcher, not by a general-purpose
 - Within the same language and script, the closest supported locale wins, preferring the same region, then your default locale, then declaration order.
 - `Accept-Language` is parsed with `q` values (`q=0` is dropped), capped at 4096 characters and 32 entries, and results are cached per header string.
 
-Helpers for your own code: `parseAcceptLanguage(header)`, `canonicalizeLocale(tag)`, `matchLocale(preferred, locales, defaultLocale)` and `isValidLocale(value, supported?)`.
+Helpers for your own code: `parseAcceptLanguage(header)`, `canonicalizeLocale(tag, options?)`, `matchLocale(preferred, locales, defaultLocale, options?)` and `isValidLocale(value, supported?)`. `matchLocale` and `canonicalizeLocale` are in `@typedintl/core` too, for browser code, and take `{ strict: true }` to validate a stored or sent preference instead of negotiating a header: an alias (`tha`), a private-use tag (`en-x-foo`) or a script that does not fit the region (`zh-Hans-TW`) matches nothing, while a tag written exactly as a supported locale always matches. See [`matchLocale`](Server-Reference#matchlocalepreferred-locales-defaultlocale-options).
 
 `isValidLocale(value)` checks that `value` is a well-formed BCP 47 tag written with `-` (`"en_US"` fails). With a `supported` list it also checks that `value` is exactly one of them (`"FR"` is not `"fr"`), and narrows `value` to that union, so it is safe to pass on to `setLocale`. A `string` that fails the check stays a `string`. Use `detectLocale` when you want case-insensitive negotiation instead.
 

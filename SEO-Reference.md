@@ -186,7 +186,7 @@ Types exported alongside: `LocaleInfo`, `TextDirection`.
 function getLocaleName(locale: string, inLocale?: string): string | undefined;
 ```
 
-A locale's name in its own language, for a language switcher, or in `inLocale` when given, from `Intl.DisplayNames` with the first letter upper-cased as a menu entry starts. A regional Chinese locale is named by its script when CLDR has a name for that form and the region is the script's own (`zh-TW` is `繁體中文`, `zh-CN` is `简体中文`); `zh-HK`, `zh-SG` and every other language keep the name `Intl.DisplayNames` gives. `undefined` for a tag `Intl.DisplayNames` rejects or has no name for.
+A locale's name in its own language, for a language switcher, or in `inLocale` when given, from `Intl.DisplayNames` with the first letter upper-cased as a menu entry starts. A regional Chinese locale is named by its script when CLDR has a name for that form and the region is the script's own (`zh-TW` is `繁體中文`, `zh-CN` is `简体中文`); `zh-HK`, `zh-SG` and every other language keep the name `Intl.DisplayNames` gives. Indonesian and Malay are named in their own language as Bahasa Indonesia and Bahasa Melayu (where `Intl` gives the bare "Indonesia" and "Melayu"), and the legacy `in` reads as `id`: `id-ID` is "Bahasa Indonesia (Indonesia)" and `ms-MY` is "Bahasa Melayu (Malaysia)". Names in another language are `Intl`'s. `undefined` for a tag `Intl.DisplayNames` rejects or has no name for.
 
 ```ts
 import { getLocaleName } from "@typedintl/core/seo";
@@ -195,6 +195,8 @@ getLocaleName("de"); // "Deutsch"
 getLocaleName("th"); // "ไทย"
 getLocaleName("ja", "en"); // "Japanese"
 getLocaleName("zh-TW"); // "繁體中文"
+getLocaleName("id"); // "Bahasa Indonesia"
+getLocaleName("ms"); // "Bahasa Melayu"
 ```
 
 ## `pathLocale(pathname, options)`

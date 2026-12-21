@@ -68,7 +68,7 @@ detectLocaleDetails(
 | Function                           | Signature                                                        | Description                                                                                                                                                            |
 | ---------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `parseAcceptLanguage(header)`      | `(header: string \| null \| undefined) => AcceptLanguageEntry[]` | Parse an `Accept-Language` header into canonical `{ locale, quality }` entries, best first, ignoring `q=0` and invalid tags. Capped at 4096 characters and 32 entries. |
-| `canonicalizeLocale(locale)`       | `(locale: string) => string \| undefined`                        | Normalize casing and read `_` as `-` (`"EN-us"` becomes `"en-US"`, `"th_TH"` becomes `"th-TH"`); `undefined` for an invalid tag, `"*"` or a tag over 64 characters.      |
+| `canonicalizeLocale(locale, options?)` | `(locale: string, options?: MatchLocaleOptions) => string \| undefined` | Normalize casing and read `_` as `-` (`"EN-us"` becomes `"en-US"`, `"th_TH"` becomes `"th-TH"`); `undefined` for an invalid tag, `"*"` or a tag over 64 characters. With `{ strict: true }`, also `undefined` for a tag that is not written the plain way (see [`matchLocale`](#matchlocalepreferred-locales-defaultlocale-options)). |
 | `isValidLocale(value, supported?)` | `(value: unknown, supported?: readonly string[]) => boolean`     | Whether `value` is a valid BCP 47 tag written with `-` (`"en_US"` is not) and, when `supported` is given, exactly one of them (case-sensitive). With a literal list it narrows the type. |
 
 ### `resolveLocaleRoute(request, config)`
@@ -243,7 +243,16 @@ app.get("/hello", (c) => c.text(c.var.t("hello", { name: "Ada" })));
 
 Hono is not a dependency: the middleware is typed against the part of Hono's `Context` it uses, which Hono's `Context` matches when the app is typed with `I18nEnv<typeof i18n>`.
 
-## `matchLocale(preferred, locales, defaultLocale)`
+## `matchLocale(preferred, locales, defaultLocale, options?)`
+
+```typescript
+function matchLocale<const TLocale extends string>(
+  preferred: readonly string[],
+  locales: readonly TLocale[],
+  defaultLocale: NoInfer<TLocale>,
+  options?: MatchLocaleOptions, // { strict?: boolean }
+): TLocale | undefined;
+```
 
 Negotiates a list of preferred tags (best first, such as `navigator.languages`) with the same rules as `Accept-Language` detection, and returns the best supported locale or `undefined`: `_` reads as `-`, matching never crosses scripts, and a bare language after a tag of the same language reads in that tag's script (`["zh-TW", "zh"]` picks `zh-TW` or `zh-Hant`, never `zh-CN`). `defineI18n().ready()` applies the same rules to `navigator.languages` in the browser.
 
@@ -252,6 +261,22 @@ import { matchLocale } from "@typedintl/core/server";
 
 matchLocale(["de-CH", "fr"], ["en", "de"], "en"); // "de"
 matchLocale(["zh-TW", "zh"], ["en", "zh-CN"], "en"); // undefined
+```
+
+`{ strict: true }` validates a stored or sent preference (a cookie, a saved setting) instead of negotiating a header. A strict tag matches nothing when:
+
+- its language is an alias of another code: the ISO 639-2 forms `tha` and `eng` (of `th` and `en`), the legacy `iw`, `in`, `ji`, `jw` and `mo`, and `tl` (`fil`);
+- it carries a private-use subtag (`en-x-foo`);
+- its script is not the one its language is written in in its region (`zh-Hans-TW`: Taiwan writes Traditional Chinese).
+
+A tag written exactly as one of the supported `locales` always matches it first, so `sr-Latn-RS`, `uz-Cyrl-UZ` or `zh-Hant-MY` pass when they are in `locales`. Without the option, negotiation is unchanged. The same functions are exported from `@typedintl/core`, which is the entry for browser code.
+
+```ts
+import { matchLocale } from "@typedintl/core";
+
+matchLocale(["tha"], ["th", "en"], "en", { strict: true }); // undefined: an alias
+matchLocale(["th"], ["th", "en"], "en", { strict: true }); // "th"
+matchLocale(["zh-Hans-TW"], ["zh-TW", "en"], "en", { strict: true }); // undefined
 ```
 
 ## Related

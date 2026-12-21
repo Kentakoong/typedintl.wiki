@@ -393,13 +393,13 @@ How locales and namespaces are inferred from paths: with `locales/en.ts` the loc
 
 ```ts
 // src/errors/api-errors.ts
-import { defineErrors } from "@typedintl/core/errors";
+import { defineErrors } from "@typedintl/core/errors/registry";
 
 // Written by: typedintl contract pull --gen ts:src/errors/api-errors.ts
 export const apiErrors = defineErrors({ name: "shop-api", version: "1.3.0", domains: [], codes: {} });
 
 // src/errors/client-errors.ts
-import { defineErrors, p } from "@typedintl/core/errors";
+import { defineErrors, p } from "@typedintl/core/errors/registry";
 import { apiErrors } from "./api-errors";
 
 export const clientErrors = defineErrors({
@@ -604,7 +604,7 @@ typedintl gen errors --lang <ts|json|go|py> --registry <file> [--out <file>] [--
 Projects an [error registry](Error-Contract) (schema `typedintl/errors-registry@1`). The registry is validated first; on issues the command prints one `<file>: <path>: <problem>` line per issue, writes nothing and exits 1.
 
 - `--lang json` writes the canonical projection (sorted keys, defaults filled in, transport codes included), for other repositories and languages, or to serve at `/.well-known/errors.registry.json`.
-- `--lang ts` turns a JSON registry into `export const apiErrors = defineErrors({ ... } as const)`, a data module with literal types, for projects where another language owns the registry. It contains no switches or per-code functions.
+- `--lang ts` turns a JSON registry into `export const apiErrors = defineErrors({ ... } as const)`, a data module with literal types, for projects where another language owns the registry. It contains no switches or per-code functions. It imports `defineErrors` from `@typedintl/core/errors/registry` and is compact: one code per line, and only what the runtime reads. It leaves out defaults (`params: {}`, `retryable: false`, `safeDetails: false`, the `server` origin, the `toast` surface), `since`, `description`, `deprecated`, domain owners, retired reasons and the transport codes `defineErrors` adds itself. A code's `title` stays, so a TypeScript server sends the same problem titles; `--no-titles` drops them (the message then comes from the catalog, or the code). Read a code's defaults with [`errorFacts(registry, code)`](Errors-Reference#isknowncoderegistry-code-errorfactsregistry-code), which gives them back. For a registry of about 1,100 codes the module is about 70% smaller than the JSON form (96 KB against 316 KB, 65 KB with `--no-titles`). The other languages keep every field, and so does any output generated from a compact module used as `--registry`, minus the fields it left out.
 - `--lang go` writes a Go package: `--out` gets the code from the registry (`Code` constants, enum types, one params struct per code, `New<Code>` and `Field<Code>` constructors, `Registry`), and the same directory gets the static runtime `problem.go` (`Problem`, `FieldError`, wire types, `WriteProblem`) plus `problem_strict.go` and `problem_release.go`. The output is gofmt-clean and uses the standard library only. See [Go backends](Error-Contract-in-Go).
 - `--lang py` writes one stdlib-only module for Python 3.11+: `Literal` codes and enums, a `TypedDict` per code, keyword-only constructors, `Problem`, `FieldError` and `problem_response`. See [Python backends](Error-Contract-in-Python).
 
@@ -618,6 +618,7 @@ The Go, Python and TypeScript headers name the contract and its contract hash (`
 | `--public`          | off                       | Strip descriptions, owners, extensions and codes marked `"visibility": "internal"`.               |
 | `--check`           | off                       | Write nothing; exit 1 when `--out` (or a Go runtime file next to it) is missing or differs from what would be generated (line endings ignored). Needs `--out`. For CI. |
 | `--name <id>`       | `apiErrors`               | Name of the generated constant (`--lang ts`).                                                     |
+| `--no-titles`       | off                       | Leave each code's `title` out of the module (`--lang ts` only).                                   |
 | `--package <name>`  | `apierrors`               | Go package name (`--lang go`).                                                                    |
 | `--export <name>`   | the first registry export | Export to read from a module registry.                                                            |
 | `--cwd <dir>`       | current directory         | Project root.                                                                                     |
@@ -625,6 +626,7 @@ The Go, Python and TypeScript headers name the contract and its contract hash (`
 ```bash
 typedintl gen errors --lang json --public --registry src/contract/errors.ts --out public/errors.registry.json
 typedintl gen errors --lang ts --registry errors.registry.json --out src/errors.registry.ts
+typedintl gen errors --lang ts --no-titles --registry errors.registry.json --out src/errors.registry.ts
 typedintl gen errors --lang go --package apierrors --registry errors.registry.json --out internal/apierrors/errors_gen.go
 typedintl gen errors --lang py --registry errors.registry.json --out app/api_errors.py
 typedintl gen errors --lang go --registry errors.registry.json --out internal/apierrors/errors_gen.go --check
@@ -633,7 +635,7 @@ typedintl gen errors --lang go --registry errors.registry.json --out internal/ap
 ## `typedintl contract`
 
 ```bash
-typedintl contract pull [--from <src>] [--from-format <f>] [--out <file>] [--lock <file>] [--gen <lang>:<file>] [--keep-source <file>] [--contract-version <semver|derived>] [--frozen] [--expect-sha256 <hex>]
+typedintl contract pull [--from <src>] [--from-format <f>] [--out <file>] [--lock <file>] [--gen <lang>:<file>[,options]] [--keep-source <file>] [--contract-version <semver|derived>] [--frozen] [--expect-sha256 <hex>]
 typedintl contract check [--out <file>] [--lock <file>] [--against <src>] [--from-format <f>] [--format <format>] [--path-prefix <dir>]
 typedintl contract diff <old> <new> [--from-format <f>] [--require-bump] [--format <format>]
 ```
@@ -647,7 +649,7 @@ Keeps a copy of another repository's [error registry](Error-Contract#sharing-the
 
 A source may also be a `code-list-v3` registry: a numeric schema `"version": 3` whose codes are a list of `{ code, ... }` objects (often named `registry.public.json`). `--from-format` sets the format of `--from`, `--against` and the `diff` inputs: `auto` (the default) converts a source whose numeric `"version"` is `3` the way [`import-registry --from code-list-v3`](#typedintl-import-registry) does, `code-list-v3` requires one, and `typedintl` reads the source as a canonical registry. The conversion's warnings are printed, and the vendored file is the converted canonical registry.
 
-**`pull`** reads the source, validates it (nothing is written when it has issues; exit 1), writes it to `--out`, generates every `--gen` target from it (`ts:<file>` runs `gen errors --lang ts`, `json:<file>` `--lang json`, `go:<file>[,package=<name>]` `--lang go --out <file>` with the package name (default `apierrors`), `py:<file>` `--lang py`) and writes the lock. Without `--from`, it pulls again from the lock's `source`, which may be a `.ts`/`.js` registry module that the CLI imports and runs: treat the lock file as trusted, like the config, and review changes to it as code. It reports the number of codes it wrote (`Pulled shop-api@1.0.0 (1 code) …`).
+**`pull`** reads the source, validates it (nothing is written when it has issues; exit 1), writes it to `--out`, generates every `--gen` target from it (`ts:<file>` runs `gen errors --lang ts`, `ts:<file>,no-titles` the same with `--no-titles` (the lock records it, so `contract check` regenerates the file the same way), `json:<file>` `--lang json`, `go:<file>[,package=<name>]` `--lang go --out <file>` with the package name (default `apierrors`), `py:<file>` `--lang py`) and writes the lock. Without `--from`, it pulls again from the lock's `source`, which may be a `.ts`/`.js` registry module that the CLI imports and runs: treat the lock file as trusted, like the config, and review changes to it as code. It reports the number of codes it wrote (`Pulled shop-api@1.0.0 (1 code) …`).
 
 - `--frozen` (for CI) pulls exactly what the lock records: it refuses a git source that resolves to another commit (a branch or tag that moved; pin the commit with `#<sha>:<path>`), a source whose bytes differ from `sourceSha256` (even when it converts to the same registry), and a vendored file that would differ from `fileSha256`. `--expect-sha256 <hex>` refuses a registry whose contract hash is not `<hex>`. A refused pull writes nothing.
 - `--keep-source <file>` also vendors the source file byte for byte; the lock records it as `sourceFile`, and `contract check` holds it to `sourceSha256`.
@@ -664,12 +666,12 @@ A source may also be a `code-list-v3` registry: a numeric schema `"version": 3` 
   "sourceSha256": "b07a…",
   "sha256": "9f2c…",
   "fileSha256": "71c3…",
-  "targets": [{ "lang": "ts", "out": "src/errors.registry.ts" }],
+  "targets": [{ "lang": "ts", "out": "src/errors.registry.ts", "titles": false }],
   "generated": { "src/errors.registry.ts": "sha256:4b1a…" }
 }
 ```
 
-A lock pulled from a converted `code-list-v3` source also records `"sourceFormat": "code-list-v3"`.
+A lock pulled from a converted `code-list-v3` source also records `"sourceFormat": "code-list-v3"`. A `ts` target pulled with `,no-titles` records `"titles": false`, as above.
 
 `sha256` is the contract hash (`registryHash`): the canonical JSON of the registry (sorted keys, defaults filled in) without documentation: `title`, `description` (at every depth), domain `owner` and `extensions`. Generated Go, Python and TypeScript headers and `--expect-sha256` use the same hash. `sourceSha256` is the SHA-256 of the source file as fetched and `fileSha256` that of the vendored file, both with line endings normalized (for an LF file, the digest `sha256sum` prints); `commit` is the commit a git source resolved to. `targets` records each `--gen` target (`lang`, `out`, Go `package`). `generated` holds the SHA-256 of each generated file, including the Go runtime files (`problem.go`, `problem_strict.go`, `problem_release.go`) written next to a `go:` target.
 
@@ -690,7 +692,7 @@ A converted code list lists only the codes the source defines, without the trans
 | `--expect-sha256 <hex>` | none                      | Refuse a registry whose contract hash is not `<hex>` (`pull`).                                                    |
 | `--out <file>`        | `errors.registry.json`      | Vendored registry (`pull`, `check`).                                                                              |
 | `--lock <file>`       | `errors.registry.lock.json` | Lock file (`pull`, `check`).                                                                                      |
-| `--gen <lang>:<file>` | none                        | Generate `ts`, `json`, `go` (`go:<file>,package=<name>`) or `py` from the vendored registry; repeatable (`pull`). |
+| `--gen <lang>:<file>` | none                        | Generate `ts` (`ts:<file>,no-titles` drops the titles), `json`, `go` (`go:<file>,package=<name>`) or `py` from the vendored registry; repeatable (`pull`). |
 | `--against <src>`     | the lock's local `source`   | Compare the vendored registry with a source (`check`). URLs are only fetched when passed here.                    |
 | `--from-format <f>`   | `auto`                      | `auto`, `typedintl` or `code-list-v3`: the format of `--from`, `--against` and the `diff` inputs.                |
 | `--require-bump`      | off                         | Enforce the version bump (`diff`).                                                                                |

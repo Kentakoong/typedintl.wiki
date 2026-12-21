@@ -194,12 +194,15 @@ fmt.graphemeLength("Hi 👩‍👩‍👧"); // 4, not 8
 fmt.truncateGraphemes("Hello 👩‍👩‍👧 world", 9, "…"); // never splits the emoji
 ```
 
+Without an instance, `getDisplayName(locale, type, code)` from `@typedintl/core/intl` names one region, language, currency or script code, with English behind the locale, and answers `undefined` (never the code) when the runtime has no name. `compactWhenAbbreviated(locale, amount)` gives compact-notation options only where the language abbreviates that amount (`THB 3.1K` in English, `THB 312.45` for a smaller one): spread it into the options of the formatter that writes the amount. See the [reference](Formatters-Reference#getdisplaynamelocale-type-code).
+
 ### Ranges, durations and sentences
 
 These are standalone functions of `@typedintl/core/intl`, not members of `createIntlFormatters`, so an app that never writes a range ships none of them. Each takes the locale first.
 
 ```ts
 import {
+  enDash,
   formatDateRange,
   formatDuration,
   formatNumberRange,
@@ -218,11 +221,12 @@ formatDuration("en", 4620, { style: "narrow" }); // "1h 17m" (seconds)
 formatDuration("es", 4620, { style: "narrow", hours: "short", minutes: "short" }); // "1 h 17 min"
 
 joinRange("ja", "20", "80"); // "20～80": two ends formatted apart, the locale's range mark between
+joinRange("en", "3", "5", { separator: enDash }); // "3–5": a hyphen mark becomes an en dash, other marks stay
 joinSentences("en", ["Saved.", null, "Undo it from the menu."]); // "Saved. Undo it from the menu."
 joinSentences("ja", ["保存しました。", null, "メニューから元に戻せます。"]); // no space in Japanese
 ```
 
-`separator` replaces the locale's range mark and the spaces around it, and makes the output the same on every ICU version (Intl writes thin and no-break spaces that differ between versions, so between a server and a browser). A function keeps some marks: `(mark) => mark.replace("-", "–")` turns a hyphen into an en dash and keeps Japanese `～`. `rangeSeparator(format)` gives the mark itself. A locale tag Intl cannot read (`en_US`) never throws here or in the getters: it is left out, English stands in when nothing is left, and development warns once. See the [reference](Formatters-Reference#ranges).
+`separator` replaces the locale's range mark and the spaces around it, and makes the output the same on every ICU version (Intl writes thin and no-break spaces that differ between versions, so between a server and a browser). A function keeps some marks: `enDash` turns a hyphen into an en dash and keeps Japanese `～`. Two instants on the same day that carry different zone labels (across a daylight-saving change) write the date once. `rangeSeparator(format)` gives the mark itself. A locale tag Intl cannot read (`en_US`) never throws here or in the getters: it is left out, English stands in when nothing is left, and development warns once. See the [reference](Formatters-Reference#ranges).
 
 ## Rich text
 

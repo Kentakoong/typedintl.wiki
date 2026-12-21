@@ -183,6 +183,58 @@ import {
 } from "@typedintl/core/errors";
 ```
 
+### The registry module
+
+A registry module (the file that calls `defineErrors`) imports from the light entry `@typedintl/core/errors/registry`, which carries no error client, problem factory, resolver or validator:
+
+```ts
+import {
+  defineErrors,
+  p,
+  validationCodes,
+  errorFacts,
+  isKnownCode,
+  codeFromLegacyNumber,
+  codeListField,
+} from "@typedintl/core/errors/registry";
+```
+
+It exports `defineErrors`, `p`, `validationCodes`, `TRANSPORT_CODES`, `errorFacts`, `isKnownCode`, `codeFromLegacyNumber`, `codeListField` and the registry types (`ErrorRegistry`, `CodeOf`, `ParamsOf` and the rest of [Type utilities](#type-utilities)). `@typedintl/core/errors` re-exports all of it, so either path works; the light one keeps the client out of a first load that only needs the registry's data, and out of what a dev server or Node loads for the module.
+
+`defineErrors` does no work when the module loads. It marks the object and builds `codes` (the transport codes and the `extends` merge), `enums`, `surfaces`, `domains` and `retired` the first time each is read, and every reader (`registry.codes`, spread, JSON, `toRegistryJson`) sees the same registry. A registry may be frozen or sealed (`Object.freeze(registry)`, an immutable-state library's deep freeze) before or after it is first read.
+
+### `isKnownCode(registry, code)`, `errorFacts(registry, code)`
+
+```typescript
+function isKnownCode<R extends ErrorRegistry>(registry: R, code: string): code is CodeOf<R>;
+function errorFacts<R extends ErrorRegistry, const C extends string>(
+  registry: R,
+  code: C,
+): ErrorFactsOf<R, C> | undefined;
+```
+
+`isKnownCode` narrows a string, such as the `code` of a response body, to the registry's codes (its own, its `extends` and the transport codes). `errorFacts` answers synchronously, without an error client: `{ code, status, retryable, surface, origin, params, extensions }`, or `undefined` for a code the registry does not list. The defaults are filled in (`retryable: false`, `surface: "toast"`, `origin: "server"`, `params: {}`), and `extensions` holds the code-list fields kept for the code. A registry defined `as const` types each field per code. Messages, titles and domains are not part of it: they live in the catalog and the client.
+
+```ts
+// api-errors.ts
+import { defineErrors } from "@typedintl/core/errors/registry";
+
+export const apiErrors = defineErrors({
+  name: "shop-api",
+  version: "1.0.0",
+  domains: ["cart"],
+  codes: { "cart.empty": { status: 409 } },
+});
+
+// status.ts
+import { errorFacts, isKnownCode } from "@typedintl/core/errors/registry";
+import { apiErrors } from "./api-errors";
+
+function statusOf(code: string): number | undefined {
+  return isKnownCode(apiErrors, code) ? errorFacts(apiErrors, code)?.status : undefined;
+}
+```
+
 ### `defineErrors(registry, options?)`
 
 ```typescript
@@ -192,7 +244,7 @@ function defineErrors<const R extends RegistryInput>(
 ): DefinedRegistry<R>;
 ```
 
-Returns the registry with `extends` presets and the transport codes (`network.offline`, `network.timeout`, `network.aborted`, `response.invalid`, `internal.unexpected`) merged in. At the offending code, these are type errors: the code pattern (lowercase segments that start with a letter, 2 to 4 of them), the declared domain, reserved segments, retired reuse, a missing `status`, a `surface` outside `surfaces` and a `p.object()` param outside a list. In development (`process.env.NODE_ENV` is not `"production"`), the whole registry, including the no-prefix rule, is validated at runtime and an invalid one throws a `TypeError`. `validate: false` skips that. Production builds drop the validator, and a browser without a bundler skips it, because there is no `process`. Call `assertValidRegistry(registry)` to validate explicitly.
+Returns the registry with `extends` presets and the transport codes (`network.offline`, `network.timeout`, `network.aborted`, `response.invalid`, `internal.unexpected`) merged in. At the offending code, these are type errors: the code pattern (lowercase segments that start with a letter, 2 to 4 of them), the declared domain, reserved segments, retired reuse, a missing `status`, a `surface` outside `surfaces` and a `p.object()` param outside a list. In development (`process.env.NODE_ENV` is not `"production"`), the whole registry, including the no-prefix rule, is validated at runtime, the first time an error client or problem factory is made from it, and an invalid one throws a `TypeError`. (A registry a client loads on first use is checked when it loads; `onIssue` reports a failure as `registry-load-failed`.) `validate: false` skips that. Production builds drop the validator, and a browser without a bundler skips it, because there is no `process`. Call `assertValidRegistry(registry)` to validate explicitly; `typedintl check` and `typedintl gen errors` report the same issues, including parents that disagree.
 
 `context: { name: p.string(), … }` declares context params: values the client fills in (the `context` option) and a server never sends. Every message, title, action, generic message and support text may use them. They are not part of the contract hash. A registry with `extends: [one]` and no `extensions` of its own keeps that one's `extensions`, so a client wrapper of a pulled registry projects like the server's.
 
@@ -213,7 +265,7 @@ Returns the registry with `extends` presets and the transport codes (`network.of
 
 When two `extends` parents define the same code or enum differently, the first parent's definition is used, in the types and at runtime, and the development-time validation reports the collision (`extends.<i>.codes.<code>`). The same definition inherited through several parents (a shared base) is not a collision.
 
-`codeFromLegacyNumber(registry, n)` and `codeListField(registry, code, field)` from `@typedintl/core/errors` read what `import-registry` keeps in `extensions["x-code-list"]`: a legacy number's code, and a code's `sessionEffect`, original `origin` or any other kept field. They are typed from a registry defined `as const`, such as the `--gen ts` module. `defineErrors` keeps the literal type of `extensions`.
+`codeFromLegacyNumber(registry, n)` and `codeListField(registry, code, field)` from `@typedintl/core/errors/registry` read what `import-registry` keeps in `extensions["x-code-list"]`: a legacy number's code, and a code's `sessionEffect`, original `origin` or any other kept field. They are typed from a registry defined `as const`, such as the `--gen ts` module. `defineErrors` keeps the literal type of `extensions`.
 
 ### `p`
 
@@ -247,6 +299,8 @@ The transport codes `defineErrors` merges into every registry (`network.offline`
 | `FieldProblemOf<R>`                   | The field problems `field()` creates; the type of `options.fields`.                                                                                           |
 | `ExcessErrorKeys<R, T>`               | Keys of catalog section `T` that registry `R` does not know (stale or misspelled).                                                                            |
 | `CreateErrorClientOptions<R>`, `ErrorClientBaseOptions<R>` | The options of `createErrorClient`: the base options plus `context`. A generic helper that extends them extends `ErrorClientBaseOptions<R>`. |
+| `ErrorFactsOf<R, C>`, `ErrorFacts<R, C>`, `AnyErrorFacts<R>` | The result of `errorFacts`: exact for a listed code, general for any other string. |
+| `RegistryLoader`, `RegistrySourceOf<S>`                | A loader (`() => import("./api-errors")`) and the registry a `createErrorClient` or `bindErrors` source gives. |
 | `LegacyNumberCode`, `CodeListFieldName`, `CodeListFieldValue`, `RegistryWithExtensions` | Types of `codeFromLegacyNumber` and `codeListField`. |
 
 ### `validateRegistry(input)`, `assertValidRegistry(input)`
@@ -283,6 +337,15 @@ For cross-origin clients, send `Access-Control-Expose-Headers: Typedintl-Contrac
 
 ### `createErrorClient(registry, options)`
 
+```typescript
+function createErrorClient(
+  registry: ErrorRegistry | (() => PromiseLike<object>),
+  options: CreateErrorClientOptions<R> & { intl: …; namespace?: … },
+): ErrorClient<R>;
+```
+
+`registry` is a registry from `defineErrors`, or a loader that fetches it on first use: `createErrorClient(() => import("./api-errors"), { intl })`. The types come from the module. A loader keeps the registry (and its codes) out of the first load; see [Loading the registry on first use](#loading-the-registry-on-first-use).
+
 | Option      | Type                                | Default                                   | Description                                                                                 |
 | ----------- | ----------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `intl`      | `{ t, getLocale, has? }`            | required                                  | A typed instance is checked for a complete `errors` section.                                |
@@ -305,6 +368,20 @@ For cross-origin clients, send `Access-Control-Expose-Headers: Typedintl-Contrac
 | `throwIfProblem(response)`                                | Returns an ok response, else throws `ProblemError` holding the decoded problem.                                                                                                                               |
 | `t(key, params?)`                                         | Registry-aware translator for the form helpers (`formatFieldError(error, errors.t)`). For a code or `<namespace>.<code>.message`, `params` is typed as `ParamsOf<R, C>`. Other keys pass through to `intl.t`. |
 | `t.dynamic(key, params?)`                                 | The same translator without compile-time checks, for keys only known at runtime.                                                                                                                              |
+| `ready`                                                   | `true` once the registry is loaded; always for a registry given as a value.                                                                                                                                   |
+| `preload()`                                               | `Promise<void>` that resolves when the registry is loaded (or failed to load); never rejects. Starts the load of a loader, once for every client of a binding.                                                |
+| `subscribe(listener)`                                     | A store subscription: calls `listener` once when `ready` becomes `true` and returns an unsubscribe function. It never fires for a registry given as a value, and a listener added after the load is not called, so read `ready` first. |
+
+#### Loading the registry on first use
+
+With a loader, the module is fetched on the first use of the client (`parse()`, `present()` and the other methods) or on `preload()`, and shared by every client of a binding. Reading `client.registry`, or a binding, never starts the load.
+
+- `parse()` and `throwIfProblem()` wait for the registry.
+- The synchronous methods (`from`, `message`, `present`, `toFormErrors`, `t`) treat every code as unknown until it arrives: they return the generic copy, never throw, and start the load. Call `await client.preload()` first when the first message must be the real one.
+- The loader must resolve to a registry made by `defineErrors` (a clone, JSON round trip or spread copy fails the load). The module's `default` export is used when it is a registry, else its one registry export; a module with several, or none, fails the load, naming its exports.
+- A failed load is reported to `onIssue` as `registry-load-failed` and tried again by the next `parse()`, `throwIfProblem()` or `preload()`. Synchronous calls and renders do not retry.
+
+A catalog written with `errorMessages(apiErrors)` imports the registry's value, which puts it back in the first load: use the type-only form of [`errorMessages`](#errormessagesregistry-syntax) there.
 
 Only problems the client decoded are trusted. `message`, `present` and `toFormErrors` decode any other object first, including bodies shaped like decoded problems.
 
@@ -332,7 +409,7 @@ A message that prints a value it does not have falls back as above: an optional 
 
 ### `bindErrors(registry, options?)`
 
-Returns an `ErrorBinding` for [`defineI18n({ errors })`](Core-Reference#definei18noptions): the registry plus the `createErrorClient` options other than `intl` (`context` included). `defineI18n` checks `messages.errors` (or the namespaces of `options.namespace` together) against the registry, and its result gets `errors` (a client bound to `intl`), `forLocale(locale).errors` and, from `@typedintl/core/providers/react`, [`useErrorClient()`](React-Reference#useerrorclient). The client code is only bundled by apps that call it.
+Returns an `ErrorBinding` for [`defineI18n({ errors })`](Core-Reference#definei18noptions): the registry (or a loader of it, as in `createErrorClient`; every client of the binding shares one load) plus the `createErrorClient` options other than `intl` (`context` included). `defineI18n` checks `messages.errors` (or the namespaces of `options.namespace` together) against the registry, and its result gets `errors` (a client bound to `intl`), `forLocale(locale).errors` and, from `@typedintl/core/providers/react`, [`useErrorClient()`](React-Reference#useerrorclient). The client code is only bundled by apps that call it.
 
 ### `errorMessages(registry, syntax?)`
 
@@ -361,6 +438,26 @@ A curried identity function that checks one locale's `errors` catalog section ag
 - no key is unknown to the registry (`ExcessErrorKeys`, numeric keys included); `fields.*` is free
 
 `{ part: true }` checks one part of a catalog spread over several namespaces: what it holds is checked as usual, but it need not hold every code, label or generic message.
+
+A second form checks the catalog from the registry's type alone, so the catalog never imports the registry's value (an app that loads its registry on first use keeps it out of the first load). Pass the syntax and `part` as type arguments:
+
+```typescript
+function errorMessages<R extends ErrorRegistry, S extends string, P extends boolean = false>(
+  options?: { readonly part?: P },
+): <const T extends ErrorCatalogBase>(messages: T & …) => T;
+```
+
+```ts nocheck
+import { errorMessages } from "@typedintl/core/errors";
+import type { apiErrors } from "./api-errors";
+
+export const errors = errorMessages<typeof apiErrors, "icu">()({
+  auth: { email_taken: { message: "{email} is already registered." } },
+  // …
+});
+```
+
+`errorMessages({ part: true })({ … })` without the registry type argument is a type error, since it would check nothing: write `errorMessages<typeof apiErrors, "icu", true>({ part: true })({ … })`, or pass the registry value.
 
 A string `syntax` id must name a loaded syntax, so `"icu"` needs `import "@typedintl/core/syntax/icu"`; otherwise pass the adapter. `ErrorCatalogIssues<R, T, S>` is the union of problems without the excess-key check. `CatalogHasErrorMessages<I, R>` applies that check to an intl instance.
 

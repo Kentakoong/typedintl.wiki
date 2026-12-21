@@ -360,6 +360,16 @@ export function App() {
 
 `React.lazy` splits the code, and the plugin requests the `checkout` words beside that chunk: it groups each locale's words by the code that uses them, so `de` is one file for the shell's namespaces and one for the checkout's. `useTranslations(checkout)` suspends until the words arrive, so one `Suspense` boundary covers both. With `typedintl({ loaderFunctions: ["lazy"] })`, the `import()` itself resolves only once its words have loaded. Outside React (a toast fired from a module, a script), `await i18n.intl.loadNamespace(checkout)` first.
 
+**How the build groups the words.** In a build, the plugin puts each namespace's words in chunks by who loads them, so the first load stays small however many namespaces there are:
+
+- Namespaces that only lazy pages use, and whose files total under 6 KiB of source, are packed in order into shared chunks of at most 12 KiB, in every language alike, apart from the words only the entry reads. A chunk is named by the groups it holds, so most keep their names when an unrelated page changes. A namespace the entry loads and pages use keeps a chunk of its own, so the entry never downloads a page's words, and a group of 6 KiB or more keeps its own chunk too. In an app with 40 lazy pages this is 48 chunks instead of 126.
+- Words the entry imports statically (a source language's words that route loaders in the entry read, which its namespaces also import lazily) are packed together, apart from the lazy ones, so they stay in the entry's own download and bring no lazy page's words with them.
+- On Vite 8 the small startup files each namespace would add to the first load are one file, and the library code it uses is a separate file that an edit to your words does not rename.
+- The shared runtime chunk holds only modules that import no words. A chunk import cycle between the entry, the descriptors and the runtime (which would crash the app at startup, `Cannot access 'w' before initialization`) fails the build with an error that names the option turning typedintl's chunk groups off: `output.codeSplitting: false` on Vite 8, or an object `output.manualChunks` on Vite 6 and 7.
+- When the plugin finds the namespaces a route's code reads, it follows an import only if the importing module's transformed code still has it. A TanStack Start route that calls a server function therefore builds for the browser even when that function's module imports a server-only module (`@tanstack/react-start/server-only`): the framework strips the function's body and those imports.
+
+Words written to words files are unchanged by any of this.
+
 ## 4. Errors: one contract for the form and the backend
 
 ```ts
@@ -480,7 +490,7 @@ The error copy is two namespaces: `errors` holds a message for every code of the
 ```ts
 // src/i18n/app-errors.ts
 import { apiErrors } from "@typedintl-examples/api-contract";
-import { defineErrors, p } from "@typedintl/core/errors";
+import { defineErrors, p } from "@typedintl/core/errors/registry";
 
 // The API's codes, plus `{appName}`: the browser fills it in and the server never sends it.
 export const appErrors = defineErrors({

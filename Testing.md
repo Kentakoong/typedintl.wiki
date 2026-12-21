@@ -383,6 +383,32 @@ const useTranslations = createUseTranslationsMock<Catalog, "icu", ReactNode>({
 
 Fixtures go in `messages` (keyed relative to the namespace), and `syntax: icuSyntax` formats ICU fixtures. `createTypedTranslationMock<Catalog>()` gives a single typed translator, and `createTranslationMock()` an untyped one.
 
+### Mocking the error client
+
+`createErrorClientMock<typeof apiErrors>({ ... })` builds a stand-in `ErrorClient` for a component that calls `useErrorClient()`. Pass only the members the component uses; the loading surface (`ready`, `preload()`, `subscribe()`) is filled in as an already-loaded client, so adding to `ErrorClient` never breaks a mock. A member the test leaves out is `undefined`, so calling it throws and shows what the test has to provide.
+
+```ts group="mocks"
+// api-errors.ts
+import { defineErrors } from "@typedintl/core/errors/registry";
+
+export const apiErrors = defineErrors({
+  name: "shop-api",
+  version: "1.0.0",
+  domains: ["cart"],
+  codes: { "cart.empty": { status: 409 } },
+});
+
+// error-client.test.ts
+import { createErrorClientMock } from "@typedintl/core/testing";
+import type { apiErrors } from "./api-errors";
+
+export const errors = createErrorClientMock<typeof apiErrors>({
+  message: () => "Something went wrong.",
+});
+```
+
+A hand-written object typed as `ErrorClient<...>` has to list `ready`, `preload()` and `subscribe()` itself.
+
 ## Testing server code
 
 Locale detection takes a standard `Request`, so no HTTP server is needed:

@@ -6,7 +6,7 @@ This guide covers authoring the registry, using it on the server and in the brow
 
 ```ts group="guide"
 // contract/errors.ts
-import { defineErrors, p, validationCodes } from "@typedintl/core/errors";
+import { defineErrors, p, validationCodes } from "@typedintl/core/errors/registry";
 
 export const apiErrors = defineErrors({
   name: "example-api",
@@ -40,6 +40,8 @@ export const apiErrors = defineErrors({
 
 export type ApiErrors = typeof apiErrors;
 ```
+
+A registry module imports from `@typedintl/core/errors/registry`, the light entry: it holds `defineErrors`, `p`, `validationCodes`, `errorFacts`, `isKnownCode`, `codeFromLegacyNumber`, `codeListField` and the registry types, but not the error client, problem factory, resolver or validator. `@typedintl/core/errors` re-exports the same names, so importing `defineErrors` from there works too, and costs the client wherever the bundler cannot drop it. `defineErrors` does no work when the module loads: it builds the code table, enums and domains the first time each is read. The development-time validation (naming, domains, the no-prefix rule, retired reuse, param types, parents that define a code differently) runs when an error client or problem factory is first made from the registry, and `typedintl check`, `typedintl gen errors` and `assertValidRegistry(registry)` report the same issues on demand. A registry may be frozen or sealed (`Object.freeze`, an immutable-state library's deep freeze) before or after it is first read.
 
 Each code has a `status` (an HTTP error status from 400 to 599, required unless `origin` is `"client"`), a `surface` (`toast`, `field`, `form` or `screen` by default; `toast` when omitted), an `origin` (`server`, `client` or `both`; `server` by default), `retryable`, `safeDetails` and `params`. Params are required unless you call `.optional()`.
 
@@ -241,7 +243,24 @@ A page can load only the error messages it needs. Pass a list of namespaces to r
 bindErrors(apiErrors, { namespace: [errors, sharedErrors] });
 ```
 
-`defineI18n({ errors })` checks that the namespaces together hold every code. Check each part where it is written with `errorMessages(registry, syntax, { part: true })`: what a part holds must fit the registry, but it need not hold everything. `useErrorClient` waits for every namespace in the list.
+`defineI18n({ errors })` checks that the namespaces together hold every code. Check each part where it is written with `errorMessages(registry, syntax, { part: true })`: what a part holds must fit the registry, but it need not hold everything. `useErrorClient` loads every namespace in the list.
+
+### Checking a catalog without importing the registry
+
+`errorMessages(apiErrors, syntax)` imports the registry's value. An app that [loads its registry on first use](#loading-the-registry-on-first-use) would get it back in the first load that way. Check the catalog from the registry's type instead; `import type` is erased from the build:
+
+```ts nocheck
+// locales/en/errors.ts
+import { errorMessages } from "@typedintl/core/errors";
+import type { apiErrors } from "../../contract/errors";
+
+export const errors = errorMessages<typeof apiErrors, "icu">()({
+  auth: { email_taken: { message: "{email} is already registered." } },
+  // …every code, and the generic copy, as above
+});
+```
+
+The check is the same. The syntax and `part` are type arguments: `errorMessages<typeof apiErrors, "icu", true>({ part: true })({ … })`. `errorMessages({ part: true })({ … })` without the registry type argument is a type error, since it would check nothing.
 
 ## Backend
 
@@ -404,6 +423,31 @@ export async function buyCredits(): Promise<string | undefined> {
 }
 ```
 
+### Loading the registry on first use
+
+A client takes a loader in place of the registry, so the registry (a large one is tens of kilobytes) stays out of the first load. The types come from the module:
+
+```ts group="guide"
+// client/lazy-errors.ts
+import { createErrorClient } from "@typedintl/core/errors";
+import { intl } from "./errors";
+
+export const lazyErrors = createErrorClient(() => import("../contract/errors"), { intl });
+
+export async function describe(response: Response): Promise<string> {
+  const problem = await lazyErrors.parse(response); // waits for the registry
+  return lazyErrors.present(problem).message;
+}
+```
+
+The module is fetched on the first use of the client (`parse()`, `present()` and the other methods) or on `lazyErrors.preload()`, and shared by every client of a binding.
+
+- `parse()` and `throwIfProblem()` wait for it. The synchronous methods (`from`, `message`, `present`, `toFormErrors`, `t`) give the generic copy until it arrives, and start the load. Await `preload()` first when the first message must be the real one.
+- Every client has `ready` (`true` once the registry is loaded; always for a registry given as a value), `preload()` (resolves when the registry is loaded or failed to load; never rejects) and `subscribe(listener)` (a store subscription: it calls back once when the registry loads).
+- The loader must resolve to a registry made by `defineErrors`: a clone, a JSON round trip or a spread copy fails the load. The module's `default` export is used when it is a registry, else its one registry export; a module with several, or none, fails the load, naming its exports.
+- Reading `client.registry`, or a binding, never starts the load. A failed load is reported to `onIssue` as `registry-load-failed` and tried again by the next `parse()`, `throwIfProblem()` or `preload()`; synchronous calls and renders do not retry.
+- The catalog must not import the registry's value either: check it [from the registry's type](#checking-a-catalog-without-importing-the-registry).
+
 `parse()` accepts a `Response`, a thrown fetch error, a `ProblemError` or a parsed body, and returns one of three kinds:
 
 | Kind       | When                                                         | Renders                                     |
@@ -538,7 +582,30 @@ export function CheckoutError({
 }
 ```
 
+`bindErrors` takes a loader as well: `bindErrors(() => import("../contract/errors"))`. Every client of the binding shares the one load, and reading the binding does not start it. `useErrorClient()`:
+
+- never suspends on a client render. It starts loading the messages of an error namespace value (`bindErrors(registry, { namespace })`) at mount and renders again when they arrive. On the server and during hydration it waits for an unloaded error namespace, as `useTranslations` does (on React 18 that throws an error that says to preload the namespace).
+- does not load the registry at mount. It renders again when the registry arrives, so a component that only uses the client in an event handler causes no registry load.
+- never causes a hydration mismatch: with a registry given as a loader, on the server and while the browser hydrates it renders the generic copy, loaded or not, and renders the real message right after hydration. A client a component kept from that render (in an event handler) gives real results afterwards.
+- `useErrorClient({ suspense: true })` waits for the registry and the namespace messages (React 19, under `Suspense`; on React 18 it throws an error that names the option and React 19). Use it when the server-rendered HTML must hold the correct message. In Next.js, `getErrorClient()` waits for the load on the server, and `useErrorClient()` in a Client Component loads the error namespace's messages itself.
+
 The client code is only bundled when you pass `errors`, so apps without an error contract do not pay for it.
+
+### Reading the registry without a client
+
+`errorFacts(registry, code)` and `isKnownCode(registry, code)` read the registry synchronously, from `@typedintl/core/errors/registry`, so an app does not build its own maps from the registry at load:
+
+```ts group="guide"
+// client/facts.ts
+import { errorFacts, isKnownCode } from "@typedintl/core/errors/registry";
+import { apiErrors } from "../contract/errors";
+
+export function isRetryable(code: string): boolean {
+  return isKnownCode(apiErrors, code) && (errorFacts(apiErrors, code)?.retryable ?? false);
+}
+```
+
+`isKnownCode` narrows a string to the registry's codes. `errorFacts` answers `{ code, status, retryable, surface, origin, params, extensions }`, with the defaults filled in and typed per code from a registry defined `as const`, or `undefined` for a code the registry does not list. `extensions` holds the code-list fields kept for the code. Messages and titles are not part of it: they live in the catalog.
 
 ## Forms
 
@@ -603,6 +670,8 @@ typedintl gen errors --lang ts --registry ./errors.registry.json --out src/error
 
 The output is `export const apiErrors = defineErrors({ …registry json… } as const)` and its type, nothing else: no switches and no per-code functions. The registry is validated first and nothing is written when it has issues.
 
+The module is compact: one code per line, importing `defineErrors` from `@typedintl/core/errors/registry`, with only what the runtime reads. It leaves out defaults (`params: {}`, `retryable: false`, `safeDetails: false`, the `server` origin, the `toast` surface), `since`, `description`, `deprecated`, domain owners, retired reasons and the transport codes `defineErrors` adds itself; `errorFacts(registry, code)` gives the defaults back. Each code's `title` stays, so a TypeScript server sends the same problem titles. `--no-titles` drops them as well, and the message then comes from the catalog or the code. For a registry of about 1,100 codes the source is about 70% smaller than the JSON form (96 KB against 316 KB, or 65 KB with `--no-titles`). Types are inferred from the literal. `--lang json`, `go` and `py` keep every field.
+
 ### Vendoring the contract in another repository
 
 When the registry lives in another repository (a polyrepo, or a Go or Python backend), vendor a copy and pin it with a lock file. `typedintl contract pull` reads the registry from a path, an `https://` URL (for example the backend's `/.well-known/errors.registry.json`) or a git repository, validates it, writes it to `errors.registry.json`, generates the files you ask for and writes `errors.registry.lock.json`:
@@ -613,7 +682,7 @@ typedintl contract pull \
   --gen ts:src/errors.registry.ts
 ```
 
-A Go or Python service generates its code the same way: `--gen go:internal/apierrors/errors_gen.go,package=apierrors` writes the Go package (registry file plus runtime files) and `--gen py:app/api_errors.py` the Python module. The lock records every `--gen` target and the hash of every file it generated, so `contract check` also catches stale Go and Python output.
+`--gen ts:src/errors.registry.ts,no-titles` writes the module without titles; the lock records the option, so `contract check` regenerates the file the same way. A Go or Python service generates its code the same way: `--gen go:internal/apierrors/errors_gen.go,package=apierrors` writes the Go package (registry file plus runtime files) and `--gen py:app/api_errors.py` the Python module. The lock records every `--gen` target and the hash of every file it generated, so `contract check` also catches stale Go and Python output.
 
 **`errors.registry.lock.json`**
 

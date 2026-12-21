@@ -179,7 +179,11 @@ void i18n.ready().then(() =>
 
 The options are those of the core function, including `syntax` (only the simple syntax is built in; pass `icuSyntax` for ICU) and `errors`.
 
-### `useErrorClient()`
+### `useErrorClient(options?)`
+
+```typescript
+function useErrorClient(options?: { readonly suspense?: boolean }): ErrorClient<TRegistry>;
+```
 
 With `errors: bindErrors(registry)` (see the [error contract](Error-Contract#with-definei18n)), the result also has `errors`, an error client bound to the instance, and `useErrorClient()`. The hook returns the error client of the nearest `IntlProvider`'s instance. It re-renders on locale change and returns a new client then, so `present()` and `message()` results memoized on the client recompute in the new language.
 
@@ -229,7 +233,45 @@ export function ProblemBanner({ body }: { readonly body: unknown }) {
 }
 ```
 
-With `namespace: [errors, sharedErrors]` in `bindErrors`, `useErrorClient()` waits until every namespace in the list is loaded. A registry with context params needs `bindErrors(registry, { context })`; a function there is read on every message, so it can return values from the current screen.
+With `namespace: [errors, sharedErrors]` in `bindErrors`, every namespace in the list is loaded for the client. A registry with context params needs `bindErrors(registry, { context })`; a function there is read on every message, so it can return values from the current screen.
+
+**Waiting.** `useErrorClient()` never suspends on a client render. For the messages of an error namespace value (`bindErrors(registry, { namespace })`) it starts loading them at mount and renders again when they arrive; on the server and during hydration it waits for an unloaded error namespace, as `useTranslations` does (on React 18 that throws an error that says to preload the namespace). `useErrorClient({ suspense: true })` waits for the registry and those messages too (React 19, under `Suspense`; on React 18 it throws an error that names the option and React 19).
+
+**A registry given as a loader.** With `bindErrors(() => import("./api-errors"))` the hook does not load the registry at mount. The client's first use (`parse()`, `present()`, …) or `preload()` starts the load, and the component renders again when the registry arrives, so a component that only uses the client in an event handler causes no registry load. A non-suspending hook never causes a hydration mismatch: on the server and while the browser hydrates it renders the generic copy, loaded or not, and renders the real message right after hydration; a client a component kept from that render (in an event handler) gives real results afterwards. The correct message in the server-rendered HTML needs `useErrorClient({ suspense: true })`.
+
+```tsx
+// api-errors.ts
+import { defineErrors } from "@typedintl/core/errors/registry";
+
+export const apiErrors = defineErrors({
+  name: "shop-api",
+  version: "1.0.0",
+  domains: ["cart"],
+  codes: { "cart.empty": { status: 409 } },
+});
+
+// errors-i18n.ts
+import { bindErrors, errorMessages } from "@typedintl/core/errors";
+import { defineI18n } from "@typedintl/core/providers/react";
+import type { apiErrors } from "./api-errors";
+
+const errors = errorMessages<typeof apiErrors>()({
+  cart: { empty: { message: "Your cart is empty." } },
+  generic: {
+    client: { message: "That didn't work." },
+    server: { title: "Something went wrong", message: "Try again in a moment." },
+    network: { title: "You're offline", message: "Check your connection." },
+  },
+  support: "Error ID: {id}",
+});
+
+export const { IntlProvider, useErrorClient } = defineI18n({
+  messages: { errors },
+  errors: bindErrors(() => import("./api-errors")),
+});
+```
+
+Check the catalog with the [type-only `errorMessages`](Errors-Reference#errormessagesregistry-syntax), so it does not import the registry's value and put it back in the first load.
 
 ## TanStack Start
 

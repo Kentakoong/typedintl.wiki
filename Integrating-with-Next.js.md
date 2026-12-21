@@ -15,6 +15,7 @@ src/
   proxy.ts                 createProxy(i18n, { routes }) (Next 16; `middleware.ts` on Next 14 and 15)
   i18n/
     index.ts               the ONE module: defineI18n + createNextIntl (server and client)
+    api-errors.ts          the error registry, loaded on first use
     locales/en/<namespace>.ts      export default defineMessages({ ... })
     locales/de/<namespace>.ts      export default { ... } satisfies TranslationOf<typeof ns>
   app/
@@ -23,7 +24,8 @@ src/
     [locale]/page.tsx, checkout/page.tsx, products/[id]/page.tsx
     sitemap.ts             getSitemapEntries, returned as MetadataRoute.Sitemap
     api/greet/route.ts     route handler with runWithLocale
-  components/              Client Components using useTranslations(namespace)
+    api/error-facts/route.ts  route handler that reads the registry without an error client
+  components/              Client Components using useTranslations(namespace) and useErrorClient()
 package.json               "imports": { "#locales/*": "./src/i18n/locales/en/*.ts" }
 typedintl.config.ts        locales, syntax, catalog pattern (read by the app, the CLI and withTypedintl)
 next.config.ts             withTypedintl(): namespaces per locale, ICU precompiled, no parser in the client
@@ -104,16 +106,26 @@ There are no per-locale barrels: `withTypedintl` turns `import checkout from "#l
 ```ts
 // src/i18n/index.ts
 import { defineI18n, type LocaleOf } from "@typedintl/core";
+import { bindErrors } from "@typedintl/core/errors";
 import { namespaces } from "@typedintl/core/namespace";
 import { createNextIntl } from "@typedintl/core/providers/next";
 import { icuSyntax } from "@typedintl/core/syntax/icu";
 import NextLink from "next/link";
+import errors from "#locales/errors";
 import config from "../../typedintl.config";
 
 // Locales and syntax, shared with the CLI through `typedintl.config.ts`. No `messages`: each
 // namespace is its catalog module, which `withTypedintl` turns into a namespace that loads the
 // words of the locale being rendered, German included, on demand.
-export const i18n = defineI18n({ config, syntax: icuSyntax, load: namespaces() });
+//
+// The error registry loads on first use: `bindErrors(() => import(...))` keeps it out of the first
+// load, and its messages are the `errors` namespace (checked from the registry's type alone).
+export const i18n = defineI18n({
+  config,
+  syntax: icuSyntax,
+  load: namespaces(),
+  errors: bindErrors(() => import("./api-errors"), { namespace: errors }),
+});
 
 /**
  * The single place that creates the Next.js integration. The same module is imported by Server
@@ -128,6 +140,7 @@ export const {
   setRequestLocale,
   IntlProvider,
   useTranslations,
+  useErrorClient,
   useLocale,
   Link,
   usePathname: useLocalizedPathname,
@@ -575,6 +588,123 @@ export function GET(request: Request): Promise<Response> {
 ```
 
 Route handlers have no React request scope, so detect the locale yourself and run the work in `runWithLocale`. `getTranslations(home)` loads the namespace's words in that locale, as in a Server Component.
+
+## 9. Errors that load on demand
+
+A typed [error contract](Error-Contract) fits the same layout. The registry module imports only the light `@typedintl/core/errors/registry` entry, so code that reads the registry's facts (a route handler, say) never loads the error client:
+
+```ts
+// src/i18n/api-errors.ts
+import { defineErrors, p } from "@typedintl/core/errors/registry";
+
+/**
+ * A registry module for code that reads error facts synchronously (status, retryable, params,
+ * the legacy number of a code): it imports only the light subpath, so the error client stays out
+ * of what loads this file.
+ */
+export const apiErrors = defineErrors({
+  name: "shop-api",
+  version: "1.0.0",
+  domains: ["cart"],
+  codes: {
+    "cart.limit": { status: 409, surface: "field", params: { max: p.integer() } },
+    "cart.busy": { status: 503, retryable: true },
+  },
+  extensions: {
+    "x-code-list": { schemaVersion: 3, legacyNumericCodes: { "cart.limit": [3101] } },
+  },
+} as const);
+```
+
+Its messages are the `errors` namespace, checked from the registry's type alone, so the catalog never imports the registry's value and puts it back in the first load:
+
+```ts
+// src/i18n/locales/en/errors.ts
+import { defineMessages } from "@typedintl/core";
+import { errorMessages } from "@typedintl/core/errors";
+import type { apiErrors } from "../../api-errors";
+
+// Checked from the registry's type alone: `import type` keeps the registry module out of the
+// first load, and a missing code, an undeclared {param} or a stale key is still a compile error.
+export default defineMessages(
+  errorMessages<typeof apiErrors, "icu">()({
+    cart: {
+      limit: { message: "You can add at most {max, number} items.", title: "Cart is full" },
+      busy: { message: "The cart is busy. Try again in a moment." },
+    },
+    generic: {
+      client: { message: "That did not work. Check your input and try again." },
+      server: { message: "Something went wrong on our side." },
+      network: { message: "You seem to be offline." },
+    },
+    support: "Error ID: {id}",
+  }),
+);
+```
+
+`bindErrors(() => import("./api-errors"), { namespace: errors })` in `src/i18n/index.ts` binds the loader; `useErrorClient` comes out of `createNextIntl` beside `useTranslations`. In a Client Component it loads the error namespace's messages itself, so a component that only calls it needs no `useTranslations(errors)` beside it. It never suspends by default: the server and the hydrating browser render the generic copy (they always match), and the real message follows right after hydration. `useErrorClient({ suspense: true })` waits for the registry under `Suspense` (React 19), so the server-rendered HTML holds the real message:
+
+```tsx
+// src/components/cart-problem.tsx
+"use client";
+
+import { Suspense } from "react";
+import { useErrorClient } from "../i18n";
+
+/** The error client of a registry that loads on first use, read with `suspense: true`. */
+function Message({ max }: { max: number }) {
+  // Waits for the registry module under the nearest Suspense boundary (React 19).
+  const client = useErrorClient({ suspense: true });
+  const shown = client.present(client.from({ code: "cart.limit", status: 409, params: { max } }));
+  return (
+    <section data-testid="cart-problem">
+      <h2>{shown.title}</h2>
+      <p>{shown.message}</p>
+    </section>
+  );
+}
+
+export function CartProblem({ max }: { max: number }) {
+  return (
+    <Suspense fallback={<p data-testid="cart-problem">...</p>}>
+      <Message max={max} />
+    </Suspense>
+  );
+}
+
+/**
+ * The same without `suspense`: the server and the hydrating browser render the generic copy
+ * (they always match), and the real message follows right after hydration.
+ */
+export function CartProblemLive({ max }: { max: number }) {
+  const client = useErrorClient();
+  const shown = client.present(client.from({ code: "cart.limit", status: 409, params: { max } }));
+  return (
+    <section data-testid="cart-problem-live">
+      <h2>{shown.title}</h2>
+      <p>{shown.message}</p>
+    </section>
+  );
+}
+```
+
+In Server Components, route handlers and Server Actions, `await getErrorClient()` waits for the registry to load. A route handler that needs only facts reads them synchronously, with no client:
+
+```ts
+// src/app/api/error-facts/route.ts
+import { codeFromLegacyNumber, errorFacts, isKnownCode } from "@typedintl/core/errors/registry";
+import { apiErrors } from "../../../i18n/api-errors";
+
+/** What a route handler reads from the registry without an error client. */
+export function GET(request: Request): Response {
+  const code = new URL(request.url).searchParams.get("code") ?? "";
+  return Response.json({
+    known: isKnownCode(apiErrors, code),
+    facts: errorFacts(apiErrors, code) ?? null,
+    legacy: codeFromLegacyNumber(apiErrors, 3101) ?? null,
+  });
+}
+```
 
 ## Without locale-prefixed routing
 

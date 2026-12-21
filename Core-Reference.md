@@ -13,6 +13,8 @@ import {
   glob,
   lazyMessages,
   localeCookie,
+  matchLocale,
+  canonicalizeLocale,
   messagesOf,
   msg,
   relayMisses,
@@ -25,6 +27,7 @@ import {
   type IntlOf,
   type LocaleOf,
   type LocaleShape,
+  type MatchLocaleOptions,
   type ParamFreeKeyOf,
   type TranslationOf,
 } from "@typedintl/core";
@@ -55,7 +58,9 @@ import { defineConfig } from "@typedintl/core/config";
 | `TYPEDINTL_VERSION`                        | `string`                  | The installed library version.                                      |
 | [Types](#types)                            | types                     | `LocaleShape`, `TranslationOf`, `Register`, `IntlInstance`, `IntlOf`, `TranslationFn`, ... |
 
-Test helpers (`createTestIntl`, `createMissRecorder`, the translation and hook mocks) are in `@typedintl/core/testing`. See [Testing](Testing). `@typedintl/core/internal` is the runtime the CLI and the build plugins import: it is not public API and may change in any release, so do not import it.
+`matchLocale(preferred, locales, defaultLocale, options?)` and `canonicalizeLocale(locale, options?)` are exported here too, the same functions as in `@typedintl/core/server`, so browser code can match a stored locale (`matchLocale([stored], locales, defaultLocale, { strict: true })`) without a server entry; they pull in no server code, and an app that does not import them ships none of it (about 1.3 KB gzip when it does). See [`matchLocale`](Server-Reference#matchlocalepreferred-locales-defaultlocale-options).
+
+Test helpers (`createTestIntl`, `createMissRecorder`, the translation and hook mocks, `createErrorClientMock`) are in `@typedintl/core/testing`. See [Testing](Testing). `@typedintl/core/internal` is the runtime the CLI and the build plugins import: it is not public API and may change in any release, so do not import it.
 
 `formatMessage(message, values, locale, options?)` from `@typedintl/core/syntax/icu` (and `/precompiled`) formats one ICU message in one locale outside any instance: text from `defaultWords()` or `bundledWords()` on an error page, in a Worker, a PDF or an email. The values are typed from the message, `options` takes `timeZone` and `escape: true` (escapes string values for HTML), tag renderers must return strings, and it never throws: a message it cannot format comes back as it is, with a warning in development. Under the build plugins, pass a catalog's text: they precompile only catalog messages.
 

@@ -108,8 +108,9 @@ One page per entry point: signatures, option tables with defaults and short exam
 | `@typedintl/core/providers/next`                               | [Next.js](Next.js-Reference): client and server entries                                                          |
 | `@typedintl/core/providers/next/proxy`                                         | [Next.js](Next.js-Reference#createproxyi18n-options): `createProxy`                                              |
 | `@typedintl/core/errors`                                       | [Errors](Errors-Reference)                                                                                    |
+| `@typedintl/core/errors/registry`                              | [Errors](Errors-Reference#the-registry-module): `defineErrors`, `p`, `errorFacts`, `isKnownCode`, without the error client |
 | `@typedintl/core/forms`                                        | [Forms](Forms-Reference)                                                                                      |
-| `@typedintl/core/testing`                                      | [Testing](Testing): `createTestIntl`, translation and hook mocks                                              |
+| `@typedintl/core/testing`                                      | [Testing](Testing): `createTestIntl`, translation and hook mocks, `createErrorClientMock`                                              |
 | `@typedintl/cli`                                         | [CLI](CLI-Reference): commands, flags, config schema, rules, exit codes                                       |
 
 ### Framework presets

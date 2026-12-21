@@ -2,10 +2,13 @@ Locale-bound formatters over a bounded cache of `Intl` objects. Framework indepe
 
 ```ts
 import {
+  compactWhenAbbreviated,
   createIntlFormatters,
+  enDash,
   formatDateRange,
   formatDuration,
   formatNumberRange,
+  getDisplayName,
   joinRange,
   joinSentences,
   rangeSeparator,
@@ -21,6 +24,9 @@ import {
 | [`IntlFormatters`](#intlformatters), [`IntlFormattersConfig`](#createintlformattersconfig), [`PlainDateInput`](#plaindateinput)                                 | Types.                                                                    |
 | [`getNumberFormat`](#cached-intl-constructors), `getDateTimeFormat`, `getRelativeTimeFormat`, `getListFormat`, `getDisplayNames`, `getCollator`, `getSegmenter` | Cached `Intl.*` instances.                                                |
 | [`formatNumberRange`](#ranges), [`formatDateRange`](#ranges), [`joinRange`](#ranges), [`rangeSeparator`](#ranges)                                              | Ranges of numbers and dates as one phrase, and the locale's range mark.   |
+| [`getDisplayName`](#getdisplaynamelocale-type-code)                                                                                                             | The name of one region, language, currency or script code.                |
+| [`compactWhenAbbreviated`](#compactwhenabbreviatedlocale-amount)                                                                                                | Compact-notation options, only where the language abbreviates the amount. |
+| [`enDash`](#ranges)                                                                                                                                             | A range `separator` that writes a hyphen as an en dash.                   |
 | [`formatDuration`](#formatdurationlocale-value-options)                                                                                                         | A length of time (`2 hr, 5 min`).                                         |
 | [`joinSentences`](#sentences), [`sentenceSeparator`](#sentences)                                                                                                | Sentences joined as the locale writes a paragraph.                        |
 | [`selectPlural`](#selectplurallocale-value-type)                                                                                                                | The plural category of a number, from cached rules.                       |
@@ -138,11 +144,50 @@ function rangeSeparator(
 ```
 
 - `formatNumberRange` writes a range of numbers as one phrase (`3–5`, `3–5 km`): the locale's mark, a shared unit or currency written once, and `~3` when both ends round to the same text. It throws a `RangeError` for `NaN` or `start` above `end`.
-- `formatDateRange` collapses what both ends share: `YYYY-MM-DD` plain dates are never shifted by a time zone (default `dateStyle: "medium"`), and instants (`Date` or epoch ms) are read in `timeZone`, UTC by default. A time range pads its hours as the same options pad a single time (`hour: "2-digit"` gives `12:00 – 01:00 AM`), with the numbering system's own digit. With `timeZoneName`, each end carries its own zone name when the offset differs between them (`1:00 AM EST – 4:00 AM EDT`). Both ends must be plain dates or both instants; it throws a `RangeError` otherwise, for a date that is not real, or for `start` after `end`.
+- `formatDateRange` collapses what both ends share: `YYYY-MM-DD` plain dates are never shifted by a time zone (default `dateStyle: "medium"`), and instants (`Date` or epoch ms) are read in `timeZone`, UTC by default. A time range pads its hours as the same options pad a single time (`hour: "2-digit"` gives `12:00 – 01:00 AM`), with the numbering system's own digit. With `timeZoneName`, each end carries its own zone name when the offset differs between them (`1:00 AM EST – 4:00 AM EDT`). Two instants on the same day that carry different zone labels (across a daylight-saving change) write the date once, as Intl writes a same-day range: `1 Nov 2026, 01:00 GMT-4 – 02:00 GMT-5` in `en-GB`. Both ends must be plain dates or both instants; it throws a `RangeError` otherwise, for a date that is not real, or for `start` after `end`.
 - `joinRange` joins two ends formatted apart (each with its own label or style) with the mark the locale writes between the ends of a number range in that format (`20～80` in Japanese).
 - `rangeSeparator(format, separator?)` returns the mark an `Intl.NumberFormat` or `Intl.DateTimeFormat` writes between a range's ends (`–`, Japanese `～`, Korean `~`), without a word every end opens or closes with.
 
-`RangeOptions.separator` is written in place of the locale's mark and the spaces around it: `{ separator: "–" }` gives `3–5` where Spanish writes `3-5`, and `15%–20%` for `15% – 20%`. It may be a function of the locale's mark, to keep some (`(mark) => mark.replace("-", "–")` turns a hyphen into an en dash and keeps Japanese `～`). With a separator, the thin and no-break spaces Intl writes (which differ between ICU versions, so between server and browser) become plain spaces. Unset, the locale's own mark and spaces stay.
+`RangeOptions.separator` is written in place of the locale's mark and the spaces around it: `{ separator: "–" }` gives `3–5` where Spanish writes `3-5`, and `15%–20%` for `15% – 20%`. It may be a function of the locale's mark, to keep some: `enDash` turns a hyphen into an en dash and keeps any other mark, such as Japanese `～` (`joinRange("en", "3", "5", { separator: enDash })` is `3–5`). With a separator, the thin and no-break spaces Intl writes (which differ between ICU versions, so between server and browser) become plain spaces. Unset, the locale's own mark and spaces stay.
+
+## `getDisplayName(locale, type, code)`
+
+```typescript
+function getDisplayName(
+  locale: string | readonly string[],
+  type: Intl.DisplayNamesType,
+  code: string,
+): string | undefined;
+```
+
+The name of one region, language, currency, script, calendar or date-time field code, from the cached `Intl.DisplayNames`, with English behind the locale (a list of locales is tried in order). A region code is upper-cased first. It answers `undefined`, never the code, when the runtime has no name for it or the code is not valid for the type, so the caller chooses what to show.
+
+```ts
+import { getDisplayName } from "@typedintl/core/intl";
+
+getDisplayName("en", "region", "th"); // "Thailand"
+getDisplayName(["fr-CA", "fr"], "currency", "THB"); // "baht thaïlandais"
+getDisplayName("en", "region", "not a region"); // undefined
+```
+
+## `compactWhenAbbreviated(locale, amount)`
+
+```typescript
+function compactWhenAbbreviated(
+  locale: string | readonly string[],
+  amount: number,
+): Intl.NumberFormatOptions;
+```
+
+Returns `{ maximumFractionDigits: 1, notation: "compact" }` only where the locale's compact form abbreviates `amount`, and `{}` otherwise, so an amount the language writes in full keeps its own digits. Spread it into the options of the formatter that writes the amount:
+
+```ts
+import { compactWhenAbbreviated, getNumberFormat } from "@typedintl/core/intl";
+
+const money = { style: "currency", currency: "THB" } as const;
+getNumberFormat("en", { ...money, ...compactWhenAbbreviated("en", 3123.45) }).format(3123.45); // "THB 3.1K"
+getNumberFormat("en", { ...money, ...compactWhenAbbreviated("en", 312.45) }).format(312.45); // "THB 312.45"
+```
 
 ## `formatDuration(locale, value, options?)`
 

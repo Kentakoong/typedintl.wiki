@@ -132,6 +132,12 @@ If a single call reports "Type instantiation is excessively deep and possibly in
 
 ## Error contract
 
+**`registry-load-failed` from `onIssue`.** An error client given a loader (`createErrorClient(() => import("./api-errors"), { intl })`) could not use the module. The loader must resolve to a registry made by `defineErrors`, not a clone, a JSON round trip or a spread copy; the module's `default` export is used when it is a registry, else its one registry export, and a module with several, or none, fails the load (the issue names its exports). A registry that fails the development-time validation fails the load with the same message `defineErrors` used to throw. The next `parse()`, `throwIfProblem()` or `preload()` tries again; synchronous calls and renders do not.
+
+**`errorMessages({ part: true })({ ... })` is a type error.** Without the registry type argument it would check nothing. Write `errorMessages<typeof apiErrors, "icu", true>({ part: true })({ ... })`, or pass the registry value as the first argument.
+
+**A build fails with "the chunk … is imported by a chunk it imports".** The Vite plugin found a static import cycle between its chunks that would crash the app at startup. Turn typedintl's chunk groups off with `output.codeSplitting: false` (Vite 8) or an object `output.manualChunks` (Vite 6 and 7), and report it.
+
 **`errors.validation.greater_than.message is missing (code validation.greater_than)` from `errorMessages`.** The `validationCodes` preset includes `validation.greater_than`, `validation.less_than`, `validation.min_date` and `validation.max_date` (exclusive number bounds and date bounds from Zod and Valibot). Add a message for each to every locale's errors catalog; `min_date` and `max_date` receive the bound as a formatted date string (`{min}`, `{max}`).
 
 **`problems.validation` is not callable (typed `never`).** It maps schema issues onto the preset's codes, so it exists only when the registry `extends` `validationCodes`. Add the preset, or build field errors with `problems.field(...)`.
